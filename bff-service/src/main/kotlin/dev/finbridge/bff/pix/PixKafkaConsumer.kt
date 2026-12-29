@@ -3,6 +3,7 @@ package dev.finbridge.bff.pix
 import com.fasterxml.jackson.databind.ObjectMapper
 import dev.finbridge.bff.domain.PixTransferEvent
 import dev.finbridge.bff.domain.PixTransferStatus
+import dev.finbridge.bff.util.LgpdMasker
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import org.springframework.kafka.annotation.KafkaListener
@@ -13,6 +14,7 @@ import java.util.UUID
 class PixKafkaConsumer(
     private val repository: PixTransferRepository,
     private val objectMapper: ObjectMapper,
+    private val eventHub: PixEventHub,
 ) {
     private val logger = LoggerFactory.getLogger(javaClass)
 
@@ -22,16 +24,35 @@ class PixKafkaConsumer(
     )
     fun consume(payload: String) {
         val event = objectMapper.readValue(payload, PixTransferEvent::class.java)
-        require(event.amountCents > 0) { "Invalid Pix transfer amount in event ${event.transferId}" }
-        runBlocking {
-            repository.updateStatus(UUID.fromString(event.transferId), PixTransferStatus.PROCESSED)
+        if (event.amountCents <= 0) {
+            emitStatus(event, PixTransferStatus.FAILED)
+            throw IllegalArgumentException("Invalid Pix transfer amount in event ${event.transferId}")
         }
+        processEvent(event)
+    }
+
+    private fun processEvent(event: PixTransferEvent) {
+        try {
+            runBlocking {
+                repository.updateStatus(UUID.fromString(event.transferId), PixTransferStatus.PROCESSED)
+            }
+            emitStatus(event, PixTransferStatus.PROCESSED)
+        } catch (ex: Exception) {
+            emitStatus(event, PixTransferStatus.FAILED)
+            throw ex
+        }
+    }
+
+    private fun emitStatus(event: PixTransferEvent, status: PixTransferStatus) {
+        val updated = event.copy(status = status)
+        eventHub.publish(updated)
         logger.info(
-            "Pix transfer processed id={} account={} dest={} correlationId={}",
-            event.transferId,
-            event.sourceAccountId,
-            event.maskedDestination,
-            event.correlationId,
+            "Pix transfer {} id={} account={} dest={} correlationId={}",
+            status.name.lowercase(),
+            updated.transferId,
+            updated.sourceAccountId,
+            LgpdMasker.maskPixKey(updated.maskedDestination),
+            updated.correlationId,
         )
     }
 }

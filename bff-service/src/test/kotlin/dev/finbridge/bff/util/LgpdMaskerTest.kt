@@ -24,4 +24,12 @@ class LgpdMaskerTest {
         assertEquals("***.456.789-**", LgpdMasker.maskPixKey("12345678901"))
         assertEquals("ab***yz", LgpdMasker.maskPixKey("abc-random-key-xyz"))
     }
+
+    @Test
+    fun `keeps already masked Pix keys idempotent`() {
+        assertEquals("ma***@example.com", LgpdMasker.maskPixKey("ma***@example.com"))
+        assertEquals("***.456.789-**", LgpdMasker.maskPixKey("***.456.789-**"))
+        assertEquals("***", LgpdMasker.maskPixKey("***"))
+        assertEquals("****", LgpdMasker.maskPixKey("****"))
+    }
 }

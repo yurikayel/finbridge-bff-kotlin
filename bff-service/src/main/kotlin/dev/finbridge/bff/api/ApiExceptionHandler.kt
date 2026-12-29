@@ -4,7 +4,9 @@ import dev.finbridge.bff.domain.AccountNotFoundException
 import dev.finbridge.bff.util.CorrelationIdWebFilter
 import io.grpc.StatusException
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ProblemDetail
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.bind.support.WebExchangeBindException
@@ -20,6 +22,14 @@ class ApiExceptionHandler {
     @ExceptionHandler(AccountNotFoundException::class)
     fun handleAccountNotFound(ex: AccountNotFoundException, exchange: ServerWebExchange): ProblemDetail =
         problem(HttpStatus.NOT_FOUND, "Account not found", ex.message ?: "Account unavailable", exchange)
+
+    @ExceptionHandler(IllegalArgumentException::class)
+    fun handleBadRequest(ex: IllegalArgumentException, exchange: ServerWebExchange): ResponseEntity<ProblemDetail> {
+        val detail = problem(HttpStatus.BAD_REQUEST, "Invalid request", ex.message ?: "Invalid request", exchange)
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+            .body(detail)
+    }
 
     @ExceptionHandler(WebExchangeBindException::class)
     fun handleValidation(ex: WebExchangeBindException, exchange: ServerWebExchange): ProblemDetail {

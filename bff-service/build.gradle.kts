@@ -8,7 +8,10 @@ plugins {
 val grpcVersion = "1.69.0"
 val resilience4jVersion = "2.2.0"
 val dgsVersion = "10.0.4"
+val testcontainersVersion = "1.21.4"
 val mockkVersion = "1.13.14"
+
+extra["testcontainers.version"] = testcontainersVersion
 
 java {
     toolchain {

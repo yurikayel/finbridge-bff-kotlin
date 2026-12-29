@@ -4,13 +4,13 @@
     <DefaultFaultRule name="default-fault-rule">
         <AlwaysEnforce>true</AlwaysEnforce>
         <Step>
-            <Name>RaiseFaultRfc7807</Name>
+            <Name>RF-Rfc7807</Name>
         </Step>
     </DefaultFaultRule>
     <PreFlow name="PreFlow">
         <Request>
             <Step>
-                <Name>AssignCorrelationId</Name>
+                <Name>AM-AssignCorrelationId</Name>
             </Step>
             <Step>
                 <Name>SpikeArrest</Name>

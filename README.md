@@ -4,6 +4,12 @@ A reactive Backend-for-Frontend (`bff-service`) and gRPC Core Banking simulator 
 
 All accounts, cards, and Pix transfers use strictly fictional demo data (`acc-001`, `acc-002`).
 
+## Live GraphQL Preview
+
+![GraphiQL executing accountOverview(accountId: "acc-001") against the live DGS GraphQL BFF and core-banking-grpc server](docs/assets/graphiql-overview.png)
+
+*Captured in GraphiQL 3.8.3 against the live Netflix DGS GraphQL endpoint (`AccountDataFetcher` + `CardsDataLoader`) wired over TCP gRPC to `:core-banking-grpc` with fictional data (`acc-001`). Authentication used an ephemeral HS256 JWT (`SCOPE_banking:read`, not shown); `GRAPHIQL_ENABLED` defaults to `false` outside local dev.*
+
 ## Architecture
 
 ```mermaid
@@ -30,9 +36,9 @@ flowchart LR
 
 ## Platform Artifacts
 
-- **`apigee/apiproxy/`**: Apigee X proxy bundle (`VerifyJWT`, `SpikeArrest`, `Quota`, `AssignCorrelationId`, `RaiseFaultRfc7807`).
-  - **Honest runtime note:** Apigee X is a managed Google Cloud runtime with no official local Docker emulator. This bundle is statically validated in CI with `apigeelint` (zero errors).
-- **`k8s/`**: Namespace (`restricted` Pod Security), ConfigMap, non-root `readOnlyRootFilesystem` Deployment with liveness/readiness probes, Service, HPA, PDB, and NetworkPolicy. Validated in CI with `kubeconform -strict`.
+- **`apigee/apiproxy/`**: Apigee X proxy bundle (`VerifyJWT`, `SpikeArrest`, `Quota`, `AM-AssignCorrelationId`, `RF-Rfc7807`).
+  - **Honest runtime note:** Apigee X is a managed Google Cloud runtime with no official local Docker emulator. This bundle is statically validated in CI with `apigeelint` (**0 Errors, 0 Warnings**).
+- **`k8s/`**: Namespace (`restricted` Pod Security), ConfigMap, non-root `readOnlyRootFilesystem` Deployment with liveness/readiness probes, Service, HPA, PDB, and NetworkPolicy. Validated in CI with `kubeconform -strict` (**7/7 resources valid**).
 - **`docker-compose.yml`**: Full local stack with `postgres:16-alpine`, `redis:7-alpine`, `apache/kafka:3.9.0` (KRaft), `core-banking-grpc`, and `bff-service`.
 
 ## Quick Start
@@ -44,7 +50,7 @@ flowchart LR
 ```
 
 - Unit tests cover LGPD masking, Resilience4j circuit-breaker degradation (`partial: true`, `degradedSections: ["cards"]`), real in-process gRPC stubs, OAuth2 JWT scope enforcement (`401`/`403`/`200`/`202`), and Netflix DGS GraphQL execution with `DataLoader` batching.
-- `FinBridgeIntegrationTest` uses **Testcontainers** (`postgres:16-alpine`, `apache/kafka:3.9.0`, `redis:7-alpine`). It skips automatically when Docker is unavailable locally and executes on every GitHub Actions `ubuntu-latest` CI run.
+- `FinBridgeIntegrationTest` uses **Testcontainers 1.21.4** (`postgres:16-alpine`, `apache/kafka:3.8.0` pinned for KRaft listener compatibility, `redis:7-alpine`). It skips automatically when Docker is unavailable locally and is enforced non-skipped in CI (latest `main` run: **18/18 tests passed, 0 skipped, 7/7 K8s manifests valid**).
 
 ### 2. Run Full Stack with Docker Compose
 

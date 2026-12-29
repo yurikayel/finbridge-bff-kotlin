@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<RaiseFault async="false" continueOnError="false" enabled="true" name="RaiseFaultRfc7807">
-    <DisplayName>RaiseFaultRfc7807</DisplayName>
+<RaiseFault async="false" continueOnError="false" enabled="true" name="RF-Rfc7807">
+    <DisplayName>RF-Rfc7807</DisplayName>
     <FaultResponse>
         <Set>
             <Headers>

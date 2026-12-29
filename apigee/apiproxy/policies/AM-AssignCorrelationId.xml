@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<AssignMessage async="false" continueOnError="false" enabled="true" name="AssignCorrelationId">
-    <DisplayName>AssignCorrelationId</DisplayName>
+<AssignMessage async="false" continueOnError="false" enabled="true" name="AM-AssignCorrelationId">
+    <DisplayName>AM-AssignCorrelationId</DisplayName>
     <AssignVariable>
         <Name>finbridge.correlation.id</Name>
         <Ref>request.header.X-Correlation-Id</Ref>

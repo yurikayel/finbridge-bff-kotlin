@@ -23,6 +23,7 @@ flowchart LR
     BFF -->|Flyway V1 Idempotent Write| PG[("PostgreSQL 16<br/>pix_transfers")]
     BFF -->|Publish| Kafka["Apache Kafka (KRaft)<br/>pix.transfer.requested"]
     Kafka -->|Consume / Update Status| BFF
+    BFF -->|MutableSharedFlow SSE| Client
     Kafka -.->|After Retries| DLT["pix.transfer.requested.DLT"]
 ```
 
@@ -39,7 +40,7 @@ flowchart LR
 - **`apigee/apiproxy/`**: Apigee X proxy bundle (`VerifyJWT`, `SpikeArrest`, `Quota`, `AM-AssignCorrelationId`, `RF-Rfc7807`).
   - **Honest runtime note:** Apigee X is a managed Google Cloud runtime with no official local Docker emulator. This bundle is statically validated in CI with `apigeelint` (**0 Errors, 0 Warnings**).
 - **`k8s/`**: Namespace (`restricted` Pod Security), ConfigMap, non-root `readOnlyRootFilesystem` Deployment with liveness/readiness probes, Service, HPA, PDB, and NetworkPolicy. Validated in CI with `kubeconform -strict` (**7/7 resources valid**).
-- **`docker-compose.yml`**: Full local stack with `postgres:16-alpine`, `redis:7-alpine`, `apache/kafka:3.9.0` (KRaft), `core-banking-grpc`, and `bff-service`.
+- **`docker-compose.yml`**: Full local stack with `postgres:16-alpine`, `redis:7-alpine`, `apache/kafka:3.8.0` (KRaft, aligned with the Testcontainers pin), `core-banking-grpc`, and `bff-service`.
 
 ## Quick Start
 
@@ -72,6 +73,14 @@ CARD_FAULT_MODE=unavailable docker compose up --build
 curl -H "Authorization: Bearer $TOKEN" \
      -H "X-Correlation-Id: demo-001" \
      http://localhost:8080/api/v1/accounts/acc-001/overview
+```
+
+**SSE — Real-Time Pix Transfer Events** (requires `SCOPE_banking:read`, strictly scoped to `{id}`, LGPD-masked, backed by a bounded `MutableSharedFlow` with `DROP_OLDEST`):
+
+```bash
+curl -N -H "Authorization: Bearer $TOKEN" \
+     -H "Accept: text/event-stream" \
+     http://localhost:8080/api/v1/accounts/acc-001/events
 ```
 
 **REST — Idempotent Pix Transfer** (requires `SCOPE_pix:write`):

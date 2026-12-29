@@ -73,6 +73,7 @@ data class PixTransferEvent(
     val amountCents: Long,
     val currency: String,
     val correlationId: String,
+    val status: PixTransferStatus = PixTransferStatus.PENDING,
 )
 
 class AccountNotFoundException(accountId: String) : RuntimeException("Account not found: $accountId")

@@ -6,6 +6,7 @@ package dev.finbridge.bff.util
 object LgpdMasker {
     private val nonDigits = Regex("\\D")
     private val cpfPattern = Regex("^\\d{11}$")
+    private val maskedCpfPattern = Regex("^\\*\\*\\*\\.\\d{3}\\.\\d{3}-\\*\\*$")
     private val emailPattern = Regex("^([^@\\s]+)@([^@\\s]+)$")
 
     fun maskCpf(raw: String): String {
@@ -24,6 +25,7 @@ object LgpdMasker {
     fun maskPixKey(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return "***"
+        if (isAlreadyMasked(trimmed)) return trimmed
         val emailMatch = emailPattern.matchEntire(trimmed)
         if (emailMatch != null) return maskEmail(emailMatch.groupValues[1], emailMatch.groupValues[2])
         val digits = trimmed.replace(nonDigits, "")
@@ -31,6 +33,9 @@ object LgpdMasker {
         if (trimmed.length <= 4) return "****"
         return "${trimmed.take(2)}***${trimmed.takeLast(2)}"
     }
+
+    private fun isAlreadyMasked(value: String): Boolean =
+        value == "***" || value == "****" || maskedCpfPattern.matches(value)
 
     private fun maskEmail(localPart: String, domain: String): String {
         val visible = if (localPart.length <= 2) localPart.take(1) else localPart.take(2)

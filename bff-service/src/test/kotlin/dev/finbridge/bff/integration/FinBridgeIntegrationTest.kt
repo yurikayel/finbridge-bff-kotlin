@@ -164,7 +164,7 @@ class FinBridgeIntegrationTest {
 
         @Container
         @JvmStatic
-        val kafka: KafkaContainer = KafkaContainer(DockerImageName.parse("apache/kafka:3.9.0"))
+        val kafka: KafkaContainer = KafkaContainer(DockerImageName.parse("apache/kafka:3.8.0"))
 
         @Container
         @JvmStatic

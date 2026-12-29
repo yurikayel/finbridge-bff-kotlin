@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<RaiseFault async="false" continueOnError="false" enabled="true" name="RaiseFaultRfc7807">
+    <DisplayName>RaiseFaultRfc7807</DisplayName>
+    <FaultResponse>
+        <Set>
+            <Headers>
+                <Header name="X-Correlation-Id">{firstnonnull(request.header.X-Correlation-Id, messageid)}</Header>
+            </Headers>
+            <Payload contentType="application/problem+json">{
+  "type": "https://finbridge.example/problems/edge-fault",
+  "title": "{error.state}",
+  "status": {error.status.code},
+  "detail": "{error.message}",
+  "correlationId": "{firstnonnull(request.header.X-Correlation-Id, messageid)}"
+}</Payload>
+            <StatusCode>{error.status.code}</StatusCode>
+            <ReasonPhrase>{error.reason.phrase}</ReasonPhrase>
+        </Set>
+    </FaultResponse>
+    <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+</RaiseFault>

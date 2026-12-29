@@ -1,0 +1,25 @@
+# Build outputs
+.gradle/
+build/
+out/
+**/build/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS & temp
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+.env
+.env.*
+!.env.example
+
+# Node (local apigeelint runs)
+node_modules/

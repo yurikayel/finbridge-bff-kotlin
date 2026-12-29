@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: finbridge
+  labels:
+    app.kubernetes.io/part-of: finbridge-bff
+    pod-security.kubernetes.io/enforce: restricted

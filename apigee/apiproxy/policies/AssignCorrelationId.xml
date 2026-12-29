@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<AssignMessage async="false" continueOnError="false" enabled="true" name="AssignCorrelationId">
+    <DisplayName>AssignCorrelationId</DisplayName>
+    <AssignVariable>
+        <Name>finbridge.correlation.id</Name>
+        <Ref>request.header.X-Correlation-Id</Ref>
+        <Value>unknown</Value>
+    </AssignVariable>
+    <Set>
+        <Headers>
+            <Header name="X-Correlation-Id">{firstnonnull(request.header.X-Correlation-Id, messageid)}</Header>
+        </Headers>
+    </Set>
+    <IgnoreUnresolvedVariables>true</IgnoreUnresolvedVariables>
+</AssignMessage>

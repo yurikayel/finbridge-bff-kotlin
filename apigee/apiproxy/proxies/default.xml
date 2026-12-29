@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<ProxyEndpoint name="default">
+    <Description>Public HTTPS entrypoint for FinBridge REST and GraphQL BFF traffic.</Description>
+    <DefaultFaultRule name="default-fault-rule">
+        <AlwaysEnforce>true</AlwaysEnforce>
+        <Step>
+            <Name>RaiseFaultRfc7807</Name>
+        </Step>
+    </DefaultFaultRule>
+    <PreFlow name="PreFlow">
+        <Request>
+            <Step>
+                <Name>AssignCorrelationId</Name>
+            </Step>
+            <Step>
+                <Name>SpikeArrest</Name>
+            </Step>
+            <Step>
+                <Name>VerifyJWT</Name>
+                <Condition>(proxy.pathsuffix != "/actuator/health/liveness") and (proxy.pathsuffix != "/actuator/health/readiness")</Condition>
+            </Step>
+            <Step>
+                <Name>Quota</Name>
+                <Condition>(proxy.pathsuffix != "/actuator/health/liveness") and (proxy.pathsuffix != "/actuator/health/readiness")</Condition>
+            </Step>
+        </Request>
+        <Response/>
+    </PreFlow>
+    <Flows>
+        <Flow name="account-overview">
+            <Description>Read account overview including cards.</Description>
+            <Condition>(proxy.pathsuffix MatchesPath "/api/v1/accounts/*/overview") and (request.verb = "GET")</Condition>
+            <Request/>
+            <Response/>
+        </Flow>
+        <Flow name="pix-transfer">
+            <Description>Submit an idempotent Pix transfer request.</Description>
+            <Condition>(proxy.pathsuffix = "/api/v1/pix/transfers") and (request.verb = "POST")</Condition>
+            <Request/>
+            <Response/>
+        </Flow>
+        <Flow name="graphql">
+            <Description>Netflix DGS GraphQL endpoint.</Description>
+            <Condition>(proxy.pathsuffix = "/graphql") and (request.verb = "POST")</Condition>
+            <Request/>
+            <Response/>
+        </Flow>
+    </Flows>
+    <PostFlow name="PostFlow">
+        <Request/>
+        <Response/>
+    </PostFlow>
+    <HTTPProxyConnection>
+        <BasePath>/v1/finbridge</BasePath>
+    </HTTPProxyConnection>
+    <RouteRule name="bff-target">
+        <TargetEndpoint>default</TargetEndpoint>
+    </RouteRule>
+</ProxyEndpoint>

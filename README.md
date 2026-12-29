@@ -1,0 +1,108 @@
+# FinBridge Banking BFF (Kotlin)
+
+A reactive Backend-for-Frontend (`bff-service`) and gRPC Core Banking simulator (`core-banking-grpc`) built with **Kotlin 2.1**, **Spring Boot 3.4**, **WebFlux/Coroutines**, **Netflix DGS 10 GraphQL**, **gRPC-Kotlin**, **Apache Kafka (KRaft)**, **Redis 7**, **PostgreSQL 16 (Flyway)**, **Spring Security OAuth2 JWT**, an **Apigee X API proxy bundle**, and **Kubernetes** manifests.
+
+All accounts, cards, and Pix transfers use strictly fictional demo data (`acc-001`, `acc-002`).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Client["Web / Mobile Client"] -->|HTTPS + OAuth2 JWT| Apigee["Apigee X Proxy<br/>(VerifyJWT, SpikeArrest, Quota)"]
+    Apigee -->|X-Correlation-Id| BFF["bff-service<br/>(Spring WebFlux + Coroutines + DGS GraphQL)"]
+
+    BFF -->|Reactive Cache Fail-Open| Redis[("Redis 7<br/>15s TTL")]
+    BFF -->|gRPC Coroutines| CoreAcc["core-banking-grpc<br/>AccountService"]
+    BFF -->|Resilience4j CB + Retry + Timeout| CoreCard["core-banking-grpc<br/>CardService"]
+    BFF -->|Flyway V1 Idempotent Write| PG[("PostgreSQL 16<br/>pix_transfers")]
+    BFF -->|Publish| Kafka["Apache Kafka (KRaft)<br/>pix.transfer.requested"]
+    Kafka -->|Consume / Update Status| BFF
+    Kafka -.->|After Retries| DLT["pix.transfer.requested.DLT"]
+```
+
+## Modules
+
+| Module | Purpose |
+| :--- | :--- |
+| `:contracts-proto` | Proto3 contract (`banking.proto`) generating Java and `grpc-kotlin` Coroutines stubs (`AccountService`, `CardService` including `BatchGetCardSummaries`). |
+| `:core-banking-grpc` | Standalone gRPC server with fictional accounts/cards and injectable fault/delay seam (`CARD_FAULT_MODE=unavailable`, `CARD_DELAY_MS`). |
+| `:bff-service` | Spring Boot 3.4 WebFlux BFF exposing REST, Netflix DGS GraphQL (with batched `CardsDataLoader`), Resilience4j fallback (`partial: true`), reactive Redis cache (fail-open), PostgreSQL/Flyway idempotent Pix ledger, Kafka producer/consumer + DLT, OAuth2 JWT verification, LGPD masking, and Actuator probes/Prometheus metrics. |
+
+## Platform Artifacts
+
+- **`apigee/apiproxy/`**: Apigee X proxy bundle (`VerifyJWT`, `SpikeArrest`, `Quota`, `AssignCorrelationId`, `RaiseFaultRfc7807`).
+  - **Honest runtime note:** Apigee X is a managed Google Cloud runtime with no official local Docker emulator. This bundle is statically validated in CI with `apigeelint` (zero errors).
+- **`k8s/`**: Namespace (`restricted` Pod Security), ConfigMap, non-root `readOnlyRootFilesystem` Deployment with liveness/readiness probes, Service, HPA, PDB, and NetworkPolicy. Validated in CI with `kubeconform -strict`.
+- **`docker-compose.yml`**: Full local stack with `postgres:16-alpine`, `redis:7-alpine`, `apache/kafka:3.9.0` (KRaft), `core-banking-grpc`, and `bff-service`.
+
+## Quick Start
+
+### 1. Build & Test (JDK 21)
+
+```bash
+./gradlew check --no-daemon
+```
+
+- Unit tests cover LGPD masking, Resilience4j circuit-breaker degradation (`partial: true`, `degradedSections: ["cards"]`), real in-process gRPC stubs, OAuth2 JWT scope enforcement (`401`/`403`/`200`/`202`), and Netflix DGS GraphQL execution with `DataLoader` batching.
+- `FinBridgeIntegrationTest` uses **Testcontainers** (`postgres:16-alpine`, `apache/kafka:3.9.0`, `redis:7-alpine`). It skips automatically when Docker is unavailable locally and executes on every GitHub Actions `ubuntu-latest` CI run.
+
+### 2. Run Full Stack with Docker Compose
+
+```bash
+docker compose up --build
+```
+
+To simulate a CardService outage and observe graceful degradation (`partial: true`):
+
+```bash
+CARD_FAULT_MODE=unavailable docker compose up --build
+```
+
+### 3. API Examples
+
+**REST — Account Overview** (requires `SCOPE_banking:read`):
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" \
+     -H "X-Correlation-Id: demo-001" \
+     http://localhost:8080/api/v1/accounts/acc-001/overview
+```
+
+**REST — Idempotent Pix Transfer** (requires `SCOPE_pix:write`):
+
+```bash
+curl -X POST http://localhost:8080/api/v1/pix/transfers \
+     -H "Authorization: Bearer $TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{
+       "idempotencyKey": "pix-demo-001",
+       "sourceAccountId": "acc-001",
+       "destinationKey": "marina@example.com",
+       "amountCents": 15000,
+       "currency": "BRL"
+     }'
+```
+
+**GraphQL — Account Overview with DataLoader-batched Cards** (requires `SCOPE_banking:read`):
+
+```graphql
+query {
+  accountOverview(accountId: "acc-001") {
+    accountId
+    holderName
+    balanceCents
+    currency
+    cards {
+      cardId
+      brand
+      last4
+    }
+  }
+}
+```
+
+**Health & Metrics:** `/actuator/health/liveness`, `/actuator/health/readiness`, `/actuator/prometheus`.
+
+## License
+
+[MIT](LICENSE)

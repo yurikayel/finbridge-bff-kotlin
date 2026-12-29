@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<APIProxy revision="1" name="finbridge-bff">
+    <DisplayName>FinBridge Banking BFF API</DisplayName>
+    <Description>Edge API proxy enforcing JWT verification, SpikeArrest, Quota, correlation propagation, and RFC 7807 error responses for the FinBridge BFF.</Description>
+    <BasePaths>/v1/finbridge</BasePaths>
+    <Policies>
+        <Policy>AssignCorrelationId</Policy>
+        <Policy>VerifyJWT</Policy>
+        <Policy>SpikeArrest</Policy>
+        <Policy>Quota</Policy>
+        <Policy>RaiseFaultRfc7807</Policy>
+    </Policies>
+    <ProxyEndpoints>
+        <ProxyEndpoint>default</ProxyEndpoint>
+    </ProxyEndpoints>
+    <TargetEndpoints>
+        <TargetEndpoint>default</TargetEndpoint>
+    </TargetEndpoints>
+</APIProxy>

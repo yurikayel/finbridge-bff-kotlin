@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: finbridge-bff-config
+  namespace: finbridge
+data:
+  SERVER_PORT: "8080"
+  CORE_GRPC_HOST: "core-banking-grpc.finbridge.svc.cluster.local"
+  CORE_GRPC_PORT: "9090"
+  CORE_GRPC_DEADLINE_MS: "800"
+  OVERVIEW_CACHE_TTL_SECONDS: "15"
+  PIX_TOPIC: "pix.transfer.requested"
+  PIX_DLT_TOPIC: "pix.transfer.requested.DLT"
+  CARD_TIMEOUT_MS: "450"
+  GRAPHIQL_ENABLED: "false"

@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package finbridge.banking.v1;
+
+option java_package = "dev.finbridge.banking.v1";
+option java_multiple_files = true;
+
+service AccountService {
+  rpc GetAccount (GetAccountRequest) returns (AccountResponse);
+}
+
+service CardService {
+  rpc GetCardSummary (GetCardSummaryRequest) returns (CardSummaryResponse);
+  rpc BatchGetCardSummaries (BatchGetCardSummariesRequest) returns (BatchGetCardSummariesResponse);
+}
+
+message GetAccountRequest {
+  string account_id = 1;
+}
+
+message AccountResponse {
+  string account_id = 1;
+  string holder_name = 2;
+  string masked_document = 3;
+  string branch_code = 4;
+  string account_number = 5;
+  int64 balance_cents = 6;
+  string currency = 7;
+  string status = 8;
+  string updated_at = 9;
+}
+
+message GetCardSummaryRequest {
+  string account_id = 1;
+}
+
+message CardInfo {
+  string card_id = 1;
+  string brand = 2;
+  string last4 = 3;
+  string status = 4;
+  int64 limit_cents = 5;
+  int64 used_cents = 6;
+  string currency = 7;
+}
+
+message CardSummaryResponse {
+  string account_id = 1;
+  repeated CardInfo cards = 2;
+}
+
+message BatchGetCardSummariesRequest {
+  repeated string account_ids = 1;
+}
+
+message BatchGetCardSummariesResponse {
+  repeated CardSummaryResponse summaries = 1;
+}

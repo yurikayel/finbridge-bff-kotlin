@@ -1,0 +1,47 @@
+# On-Call Playbook — FinBridge BFF
+
+Quick triage procedures for the four primary failure modes of `bff-service`.
+
+## 1. `CardService` Circuit Breaker Open / Degraded Responses
+
+**Symptoms:**
+- Account overview returns `200 OK` with `"partial": true` and `"degradedSections": ["cards"]`.
+- Logs show `CardService degraded for accountId=...`.
+
+**Triage:**
+1. Check `core-banking-grpc` pod health and latency (`GRPC_PORT=9090`).
+2. Verify `CARD_FAULT_MODE` / `CARD_DELAY_MS` are unset outside chaos tests.
+3. Inspect Prometheus metrics at `/actuator/prometheus` for `resilience4j_circuitbreaker_state{name="cardService"}`.
+4. Note: partial responses are intentionally **not cached** in Redis, so full card data resumes immediately once the breaker closes after `CARD_OPEN_WAIT_SECONDS`.
+
+## 2. Kafka DLT Growth (`pix.transfer.requested.DLT`)
+
+**Symptoms:**
+- Transfers remain in `PENDING` status in `pix_transfers`.
+- Message count increases on `pix.transfer.requested.DLT`.
+
+**Triage:**
+1. Inspect the DLT record key (`idempotencyKey`), correlation ID, and exception headers.
+2. Common causes: malformed JSON payload, non-positive `amountCents`, or transient PostgreSQL connectivity failure exhausting the `FixedBackOff(200ms, 2 attempts)` retry budget.
+3. Fix the root cause (or schema mismatch), then replay valid records using the same `idempotencyKey` — database writes are idempotent via the unique constraint on `pix_transfers.idempotency_key`.
+
+## 3. Redis Outage (Fail-Open Cache)
+
+**Symptoms:**
+- Logs show `Redis read failed (fail-open)` or `Redis write failed (fail-open)`.
+- `cacheStatus` stays `MISS`, and latency to `core-banking-grpc` rises.
+
+**Triage:**
+1. Customer reads continue to succeed because `OverviewCache` fails open after `spring.data.redis.timeout` (`300ms`).
+2. Check Redis pod health, memory pressure, and NetworkPolicy egress on port `6379`.
+3. Watch `core-banking-grpc` CPU/connection load while cache is bypassed; scale `core-banking-grpc` if needed during prolonged outage.
+
+## 4. PostgreSQL / Flyway Startup Failure
+
+**Symptoms:**
+- `bff-service` fails `/actuator/health/readiness` or crashes on boot with Flyway checksum/connection errors.
+
+**Triage:**
+1. Confirm `DB_URL`, `DB_USER`, and `DB_PASSWORD` secret keys exist in namespace `finbridge`.
+2. Verify NetworkPolicy allows egress to port `5432` in `data-services`.
+3. Never edit an already-applied migration (`V1__pix_transfers.sql`); add a new forward migration (`V2__...sql`) for schema changes.

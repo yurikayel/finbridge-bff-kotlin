@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<VerifyJWT async="false" continueOnError="false" enabled="true" name="VerifyJWT">
+    <DisplayName>VerifyJWT</DisplayName>
+    <Algorithm>RS256</Algorithm>
+    <IgnoreUnresolvedVariables>false</IgnoreUnresolvedVariables>
+    <PublicKey>
+        <JWKS uri="https://idp.finbridge.example/.well-known/jwks.json"/>
+    </PublicKey>
+    <Issuer>https://idp.finbridge.example</Issuer>
+    <Audience>finbridge-bff</Audience>
+</VerifyJWT>

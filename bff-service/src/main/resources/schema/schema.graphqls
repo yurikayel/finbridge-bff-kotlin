@@ -1,0 +1,53 @@
+type Query {
+  accountOverview(accountId: ID!): AccountOverview
+}
+
+type Mutation {
+  requestPixTransfer(input: PixTransferInput!): PixTransferResult!
+}
+
+type AccountOverview {
+  accountId: ID!
+  holderName: String!
+  maskedDocument: String!
+  branchCode: String!
+  accountNumber: String!
+  balanceCents: String!
+  currency: String!
+  status: String!
+  updatedAt: String!
+  cards: [CardSummary!]!
+  partial: Boolean!
+  degradedSections: [String!]!
+  cacheStatus: String!
+}
+
+type CardSummary {
+  cardId: ID!
+  brand: String!
+  last4: String!
+  status: String!
+  limitCents: String!
+  usedCents: String!
+  currency: String!
+}
+
+input PixTransferInput {
+  idempotencyKey: String!
+  sourceAccountId: ID!
+  destinationKey: String!
+  amountCents: Int!
+  currency: String = "BRL"
+}
+
+type PixTransferResult {
+  id: ID!
+  idempotencyKey: String!
+  sourceAccountId: ID!
+  maskedDestination: String!
+  amountCents: String!
+  currency: String!
+  status: String!
+  correlationId: String!
+  duplicate: Boolean!
+}

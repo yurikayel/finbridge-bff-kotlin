@@ -13,6 +13,12 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.time.Duration
 
+data class CardResiliencePolicy(
+    val circuitBreaker: CircuitBreaker,
+    val retry: Retry,
+    val timeLimiter: TimeLimiter,
+)
+
 @Configuration
 class ResilienceConfig(
     @Value("\${finbridge.resilience.card-timeout-ms:450}") private val cardTimeoutMs: Long,
@@ -53,5 +59,16 @@ class ResilienceConfig(
             .timeoutDuration(Duration.ofMillis(cardTimeoutMs))
             .cancelRunningFuture(true)
             .build(),
+    )
+
+    @Bean
+    fun cardResiliencePolicy(
+        cardCircuitBreaker: CircuitBreaker,
+        cardRetry: Retry,
+        cardTimeLimiter: TimeLimiter,
+    ): CardResiliencePolicy = CardResiliencePolicy(
+        circuitBreaker = cardCircuitBreaker,
+        retry = cardRetry,
+        timeLimiter = cardTimeLimiter,
     )
 }

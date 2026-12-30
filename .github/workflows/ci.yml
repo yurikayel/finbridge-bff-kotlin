@@ -74,3 +74,63 @@ jobs:
 
       - name: Validate docker-compose configuration
         run: docker compose config --quiet
+
+      - name: Validate observability dashboard and Prometheus alert rules
+        run: |
+          python3 - <<'EOF'
+          import json, re, sys
+          from pathlib import Path
+          import yaml
+
+          metrics_src = Path("bff-service/src/main/kotlin/dev/finbridge/bff/metrics/BffMetrics.kt").read_text(encoding="utf-8")
+          exported_custom = set(re.findall(r'"(finbridge_[a-zA-Z0-9_]+)"', metrics_src))
+          assert exported_custom, "No finbridge_* metric constants found in BffMetrics.kt"
+
+          app_yml = yaml.safe_load(Path("bff-service/src/main/resources/application.yml").read_text(encoding="utf-8"))
+          hist_enabled = (
+              app_yml.get("management", {})
+              .get("metrics", {})
+              .get("distribution", {})
+              .get("percentiles-histogram", {})
+              .get("http.server.requests")
+          )
+          assert hist_enabled is True, "http.server.requests percentiles-histogram must be enabled for *_bucket export"
+          required_metrics = exported_custom | {"http_server_requests_seconds_bucket"}
+
+          dashboard = json.loads(Path("observability/grafana-dashboard.json").read_text(encoding="utf-8"))
+          assert dashboard.get("schemaVersion", 0) >= 36, "Grafana dashboard must target v10+ (schemaVersion >= 36)"
+          assert dashboard.get("uid") and dashboard.get("title"), "Dashboard must define uid and title"
+          panels = dashboard.get("panels")
+          assert isinstance(panels, list) and panels, "Dashboard must contain at least one panel"
+          panel_exprs = [
+              t["expr"]
+              for p in panels
+              for t in p.get("targets", [])
+              if isinstance(t.get("expr"), str) and t["expr"].strip()
+          ]
+          assert panel_exprs, "Dashboard must define at least one PromQL target expr"
+          dash_blob = "\n".join(panel_exprs)
+          missing_dash = sorted(m for m in required_metrics if m not in dash_blob)
+          assert not missing_dash, f"Dashboard missing required metrics: {missing_dash}"
+          unknown_dash = sorted(set(re.findall(r"\bfinbridge_[a-zA-Z0-9_]+\b", dash_blob)) - exported_custom)
+          assert not unknown_dash, f"Dashboard references unknown finbridge_* metrics: {unknown_dash}"
+
+          alerts_doc = yaml.safe_load(Path("observability/prometheus-alerts.yml").read_text(encoding="utf-8"))
+          groups = alerts_doc.get("groups") if isinstance(alerts_doc, dict) else None
+          assert isinstance(groups, list) and groups, "Prometheus alerts must define non-empty groups"
+          rule_exprs = []
+          for g in groups:
+              assert isinstance(g, dict) and g.get("name"), "Each alert group must define name"
+              rules = g.get("rules")
+              assert isinstance(rules, list) and rules, f"Group {g.get('name')} must define non-empty rules"
+              for r in rules:
+                  assert isinstance(r, dict) and r.get("alert") and r.get("expr"), f"Invalid rule in group {g.get('name')}: {r}"
+                  rule_exprs.append(r["expr"])
+          alerts_blob = "\n".join(rule_exprs)
+          missing_alerts = sorted(m for m in required_metrics if m not in alerts_blob)
+          assert not missing_alerts, f"Prometheus alerts missing required metrics: {missing_alerts}"
+          unknown_alerts = sorted(set(re.findall(r"\bfinbridge_[a-zA-Z0-9_]+\b", alerts_blob)) - exported_custom)
+          assert not unknown_alerts, f"Prometheus alerts reference unknown finbridge_* metrics: {unknown_alerts}"
+
+          print(f"Observability validation OK: panels={len(panels)} alert_rules={len(rule_exprs)} metrics={sorted(required_metrics)}")
+          EOF

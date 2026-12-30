@@ -2,6 +2,8 @@
 
 Quick triage procedures for the four primary failure modes of `bff-service`.
 
+> **Observability-as-Code:** Alert rules (`observability/prometheus-alerts.yml`) and the Grafana v10+ dashboard (`observability/grafana-dashboard.json`) reference the metrics scraped from `/actuator/prometheus` (`finbridge_grpc_degraded_total`, `finbridge_pix_transfers_total`, `finbridge_bff_cache_total`, and `http_server_requests_seconds_bucket`). They are versioned and statically validated in CI — import them into your Prometheus/Grafana stack before relying on automated paging.
+
 ## 1. `CardService` Circuit Breaker Open / Degraded Responses
 
 **Symptoms:**

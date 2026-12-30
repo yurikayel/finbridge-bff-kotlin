@@ -1,0 +1,46 @@
+groups:
+  - name: finbridge-bff
+    rules:
+      - alert: FinBridgeGrpcCardDegraded
+        expr: sum(rate(finbridge_grpc_degraded_total{section="cards"}[5m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+          service: finbridge-bff
+        annotations:
+          summary: "CardService gRPC calls are degrading to partial responses"
+          description: "finbridge_grpc_degraded_total{section=\"cards\"} has been incrementing over the last 5 minutes."
+          runbook: "docs/ONCALL_PLAYBOOK.md#1-cardservice-circuit-breaker-open--degraded-responses"
+
+      - alert: FinBridgePixTransfersFailed
+        expr: sum(rate(finbridge_pix_transfers_total{outcome="failed"}[5m])) > 0
+        for: 2m
+        labels:
+          severity: critical
+          service: finbridge-bff
+        annotations:
+          summary: "Pix transfer processing failures detected"
+          description: "finbridge_pix_transfers_total{outcome=\"failed\"} is greater than zero over the last 5 minutes."
+          runbook: "docs/ONCALL_PLAYBOOK.md#2-kafka-dlt-growth-pixtransferrequesteddlt"
+
+      - alert: FinBridgeCacheErrors
+        expr: sum(rate(finbridge_bff_cache_total{result="error"}[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+          service: finbridge-bff
+        annotations:
+          summary: "Redis overview cache fail-open errors detected"
+          description: "finbridge_bff_cache_total{result=\"error\"} has been incrementing over the last 5 minutes."
+          runbook: "docs/ONCALL_PLAYBOOK.md#3-redis-outage-fail-open-cache"
+
+      - alert: FinBridgeHttpHighLatencyP95
+        expr: histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket[5m]))) > 1
+        for: 5m
+        labels:
+          severity: warning
+          service: finbridge-bff
+        annotations:
+          summary: "HTTP p95 latency exceeded 1s"
+          description: "Server request p95 latency from http_server_requests_seconds_bucket exceeded 1 second for 5 minutes."
+          runbook: "docs/ONCALL_PLAYBOOK.md"

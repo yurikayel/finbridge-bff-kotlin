@@ -40,6 +40,9 @@ flowchart LR
 - **`apigee/apiproxy/`**: Apigee X proxy bundle (`VerifyJWT`, `SpikeArrest`, `Quota`, `AM-AssignCorrelationId`, `RF-Rfc7807`).
   - **Honest runtime note:** Apigee X is a managed Google Cloud runtime with no official local Docker emulator. This bundle is statically validated in CI with `apigeelint` (**0 Errors, 0 Warnings**).
 - **`k8s/`**: Namespace (`restricted` Pod Security), ConfigMap, non-root `readOnlyRootFilesystem` Deployment with liveness/readiness probes, Service, HPA, PDB, and NetworkPolicy. Validated in CI with `kubeconform -strict` (**7/7 resources valid**).
+- **`observability/`**: Observability-as-Code artifacts validated offline in CI (JSON/YAML syntax + exact metric-name checks against `BffMetrics.kt` and `application.yml`, **not deployed to a live Prometheus/Grafana cluster**):
+  - `observability/prometheus-alerts.yml`: Alert rules for `finbridge_grpc_degraded_total`, `finbridge_pix_transfers_total{outcome="failed"}`, `finbridge_bff_cache_total{result="error"}`, and `http_server_requests_seconds_bucket`.
+  - `observability/grafana-dashboard.json`: Grafana v10+ (`schemaVersion: 39`) dashboard referencing those same exported metrics.
 - **`docker-compose.yml`**: Full local stack with `postgres:16-alpine`, `redis:7-alpine`, `apache/kafka:3.8.0` (KRaft, aligned with the Testcontainers pin), `core-banking-grpc`, and `bff-service`.
 
 ## Quick Start

@@ -124,6 +124,30 @@ class FinBridgeIntegrationTest {
         assertEquals("HIT", cached?.cacheStatus)
     }
 
+    @Test
+    fun `lists paginated LGPD masked Pix transfers from PostgreSQL`(): Unit = runBlocking {
+        val accountId = "acc-hist-${UUID.randomUUID().toString().take(8)}"
+        val first = pixTransferService.requestTransfer(
+            PixTransferRequest("idem-h1-${UUID.randomUUID()}", accountId, "marina@example.com", 1_000L),
+            "corr-h1",
+        )
+        kotlinx.coroutines.delay(10L)
+        val second = pixTransferService.requestTransfer(
+            PixTransferRequest("idem-h2-${UUID.randomUUID()}", accountId, "12345678901", 2_000L),
+            "corr-h2",
+        )
+
+        val page1 = pixTransferService.listTransfers(accountId, limit = 1, offset = 0)
+        val page2 = pixTransferService.listTransfers(accountId, limit = 1, offset = 1)
+
+        assertEquals(2L, page1.totalCount)
+        assertEquals(1, page1.items.size)
+        assertEquals(second.id, page1.items.single().id)
+        assertEquals("***.456.789-**", page1.items.single().maskedDestination)
+        assertEquals(first.id, page2.items.single().id)
+        assertEquals("ma***@example.com", page2.items.single().maskedDestination)
+    }
+
     private suspend fun awaitProcessed(idempotencyKey: String) = run {
         val deadline = System.currentTimeMillis() + 15_000L
         while (System.currentTimeMillis() < deadline) {

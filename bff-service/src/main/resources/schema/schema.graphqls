@@ -1,5 +1,6 @@
 type Query {
   accountOverview(accountId: ID!): AccountOverview
+  pixTransfers(accountId: ID!, limit: Int = 20, offset: Int = 0): PixTransferPage!
 }
 
 type Mutation {
@@ -50,4 +51,11 @@ type PixTransferResult {
   status: String!
   correlationId: String!
   duplicate: Boolean!
+}
+
+type PixTransferPage {
+  items: [PixTransferResult!]!
+  limit: Int!
+  offset: Int!
+  totalCount: Int!
 }

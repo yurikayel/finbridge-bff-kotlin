@@ -4,12 +4,17 @@ import com.netflix.graphql.dgs.DgsQueryExecutor
 import dev.finbridge.banking.v1.accountResponse
 import dev.finbridge.bff.client.CoreBankingGateway
 import dev.finbridge.bff.domain.CardSummaryView
+import dev.finbridge.bff.domain.PixTransferPage
+import dev.finbridge.bff.domain.PixTransferResult
+import dev.finbridge.bff.domain.PixTransferStatus
 import dev.finbridge.bff.pix.PixTransferService
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.util.UUID
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
@@ -43,6 +48,9 @@ class AccountGraphQlTest {
 
     @Autowired
     private lateinit var cardsDataLoader: CardsDataLoader
+
+    @Autowired
+    private lateinit var pixTransferService: PixTransferService
 
     @TestConfiguration
     class TestConfig {
@@ -112,5 +120,72 @@ class AccountGraphQlTest {
         assertEquals("4242", result["acc-001"]?.single()?.last4)
         assertEquals("1107", result["acc-002"]?.single()?.last4)
         coVerify(exactly = 1) { gateway.batchGetCards(listOf("acc-001", "acc-002")) }
+    }
+
+    @Test
+    @WithMockUser(authorities = ["SCOPE_banking:read"])
+    fun `executes pixTransfers query returning masked items and pagination metadata`(): Unit {
+        val txId = UUID.randomUUID()
+        coEvery { pixTransferService.listTransfers("acc-001", 10, 0) } returns PixTransferPage(
+            items = listOf(
+                PixTransferResult(
+                    id = txId,
+                    idempotencyKey = "idem-gql-1",
+                    sourceAccountId = "acc-001",
+                    maskedDestination = "ma***@example.com",
+                    amountCents = 4_200L,
+                    currency = "BRL",
+                    status = PixTransferStatus.PROCESSED,
+                    correlationId = "corr-gql-1",
+                    duplicate = false,
+                ),
+            ),
+            limit = 10,
+            offset = 0,
+            totalCount = 7L,
+        )
+
+        val query = """
+            query {
+              pixTransfers(accountId: "acc-001", limit: 10, offset: 0) {
+                limit
+                offset
+                totalCount
+                items {
+                  id
+                  maskedDestination
+                  status
+                }
+              }
+            }
+        """.trimIndent()
+
+        val doc = dgsQueryExecutor.executeAndGetDocumentContext(query)
+
+        assertEquals(10, doc.read<Int>("data.pixTransfers.limit"))
+        assertEquals(0, doc.read<Int>("data.pixTransfers.offset"))
+        assertEquals(7, doc.read<Int>("data.pixTransfers.totalCount"))
+        assertEquals(txId.toString(), doc.read<String>("data.pixTransfers.items[0].id"))
+        assertEquals("ma***@example.com", doc.read<String>("data.pixTransfers.items[0].maskedDestination"))
+    }
+
+    @Test
+    @WithMockUser(authorities = ["SCOPE_banking:read"])
+    fun `returns GraphQL error when pixTransfers bounds are invalid`(): Unit {
+        coEvery { pixTransferService.listTransfers("acc-001", 101, 0) } throws
+            IllegalArgumentException("limit must be between 1 and 100")
+
+        val query = """
+            query {
+              pixTransfers(accountId: "acc-001", limit: 101, offset: 0) {
+                totalCount
+              }
+            }
+        """.trimIndent()
+
+        val result = dgsQueryExecutor.execute(query)
+
+        assertTrue(result.errors.isNotEmpty())
+        assertTrue(result.errors.first().message.contains("limit must be between 1 and 100"))
     }
 }

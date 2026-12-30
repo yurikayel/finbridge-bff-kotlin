@@ -4,6 +4,7 @@ import dev.finbridge.banking.v1.AccountServiceGrpcKt
 import dev.finbridge.banking.v1.CardServiceGrpcKt
 import dev.finbridge.banking.v1.CardSummaryResponse
 import dev.finbridge.banking.v1.GetCardSummaryRequest
+import dev.finbridge.bff.config.CardResiliencePolicy
 import dev.finbridge.bff.metrics.BffMetrics
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig
@@ -61,9 +62,7 @@ class CoreBankingGatewayResilienceTest {
         val gateway = CoreBankingGateway(
             accountStub = AccountServiceGrpcKt.AccountServiceCoroutineStub(channel),
             cardStub = CardServiceGrpcKt.CardServiceCoroutineStub(channel),
-            cardCircuitBreaker = cb,
-            cardRetry = retry,
-            cardTimeLimiter = timeLimiter,
+            cardResilience = CardResiliencePolicy(cb, retry, timeLimiter),
             metrics = BffMetrics(registry),
             deadlineMs = 300L,
         )

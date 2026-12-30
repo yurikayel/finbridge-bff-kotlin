@@ -6,15 +6,13 @@ import dev.finbridge.banking.v1.CardServiceGrpcKt
 import dev.finbridge.banking.v1.batchGetCardSummariesRequest
 import dev.finbridge.banking.v1.getAccountRequest
 import dev.finbridge.banking.v1.getCardSummaryRequest
+import dev.finbridge.bff.config.CardResiliencePolicy
 import dev.finbridge.bff.domain.AccountNotFoundException
 import dev.finbridge.bff.domain.CardSummaryView
 import dev.finbridge.bff.metrics.BffMetrics
-import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.kotlin.circuitbreaker.executeSuspendFunction
 import io.github.resilience4j.kotlin.retry.executeSuspendFunction
 import io.github.resilience4j.kotlin.timelimiter.executeSuspendFunction
-import io.github.resilience4j.retry.Retry
-import io.github.resilience4j.timelimiter.TimeLimiter
 import io.grpc.Status
 import io.grpc.StatusException
 import org.slf4j.LoggerFactory
@@ -31,9 +29,7 @@ data class CardsFetchResult(
 class CoreBankingGateway(
     private val accountStub: AccountServiceGrpcKt.AccountServiceCoroutineStub,
     private val cardStub: CardServiceGrpcKt.CardServiceCoroutineStub,
-    private val cardCircuitBreaker: CircuitBreaker,
-    private val cardRetry: Retry,
-    private val cardTimeLimiter: TimeLimiter,
+    private val cardResilience: CardResiliencePolicy,
     private val metrics: BffMetrics,
     @Value("\${finbridge.grpc.deadline-ms:800}") private val deadlineMs: Long,
 ) {
@@ -49,9 +45,9 @@ class CoreBankingGateway(
     }
 
     suspend fun getCardsResilient(accountId: String): CardsFetchResult = try {
-        val cards = cardCircuitBreaker.executeSuspendFunction {
-            cardRetry.executeSuspendFunction {
-                cardTimeLimiter.executeSuspendFunction {
+        val cards = cardResilience.circuitBreaker.executeSuspendFunction {
+            cardResilience.retry.executeSuspendFunction {
+                cardResilience.timeLimiter.executeSuspendFunction {
                     val response = cardStub
                         .withDeadlineAfter(deadlineMs, TimeUnit.MILLISECONDS)
                         .getCardSummary(getCardSummaryRequest { this.accountId = accountId })
@@ -69,8 +65,8 @@ class CoreBankingGateway(
     suspend fun batchGetCards(accountIds: List<String>): Map<String, List<CardSummaryView>> {
         if (accountIds.isEmpty()) return emptyMap()
         return try {
-            cardCircuitBreaker.executeSuspendFunction {
-                cardTimeLimiter.executeSuspendFunction {
+            cardResilience.circuitBreaker.executeSuspendFunction {
+                cardResilience.timeLimiter.executeSuspendFunction {
                     val response = cardStub
                         .withDeadlineAfter(deadlineMs, TimeUnit.MILLISECONDS)
                         .batchGetCardSummaries(

@@ -4,6 +4,7 @@ import dev.finbridge.banking.v1.AccountServiceGrpcKt
 import dev.finbridge.banking.v1.CardServiceGrpcKt
 import dev.finbridge.banking.v1.CardSummaryResponse
 import dev.finbridge.banking.v1.GetCardSummaryRequest
+import dev.finbridge.bff.metrics.BffMetrics
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig
 import io.github.resilience4j.retry.Retry
@@ -14,6 +15,7 @@ import io.grpc.Status
 import io.grpc.StatusException
 import io.grpc.inprocess.InProcessChannelBuilder
 import io.grpc.inprocess.InProcessServerBuilder
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -55,12 +57,14 @@ class CoreBankingGatewayResilienceTest {
             TimeLimiterConfig.custom().timeoutDuration(Duration.ofMillis(300)).build(),
         )
 
+        val registry = SimpleMeterRegistry()
         val gateway = CoreBankingGateway(
             accountStub = AccountServiceGrpcKt.AccountServiceCoroutineStub(channel),
             cardStub = CardServiceGrpcKt.CardServiceCoroutineStub(channel),
             cardCircuitBreaker = cb,
             cardRetry = retry,
             cardTimeLimiter = timeLimiter,
+            metrics = BffMetrics(registry),
             deadlineMs = 300L,
         )
 
@@ -72,6 +76,7 @@ class CoreBankingGatewayResilienceTest {
             assertTrue(second.degraded)
             assertTrue(first.cards.isEmpty())
             assertEquals(CircuitBreaker.State.OPEN, cb.state)
+            assertEquals(2.0, registry.counter(BffMetrics.GRPC_DEGRADED_METRIC, "section", "cards").count())
         } finally {
             channel.shutdownNow()
             server.shutdownNow()

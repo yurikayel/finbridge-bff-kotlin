@@ -8,6 +8,7 @@ import dev.finbridge.banking.v1.getAccountRequest
 import dev.finbridge.banking.v1.getCardSummaryRequest
 import dev.finbridge.bff.domain.AccountNotFoundException
 import dev.finbridge.bff.domain.CardSummaryView
+import dev.finbridge.bff.metrics.BffMetrics
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.kotlin.circuitbreaker.executeSuspendFunction
 import io.github.resilience4j.kotlin.retry.executeSuspendFunction
@@ -33,6 +34,7 @@ class CoreBankingGateway(
     private val cardCircuitBreaker: CircuitBreaker,
     private val cardRetry: Retry,
     private val cardTimeLimiter: TimeLimiter,
+    private val metrics: BffMetrics,
     @Value("\${finbridge.grpc.deadline-ms:800}") private val deadlineMs: Long,
 ) {
     private val logger = LoggerFactory.getLogger(javaClass)
@@ -59,6 +61,7 @@ class CoreBankingGateway(
         }
         CardsFetchResult(cards = cards, degraded = false)
     } catch (ex: Exception) {
+        metrics.recordGrpcDegraded("cards")
         logger.warn("CardService degraded for accountId={} reason={}", accountId, ex.javaClass.simpleName)
         CardsFetchResult(cards = emptyList(), degraded = true)
     }
@@ -79,6 +82,7 @@ class CoreBankingGateway(
                 }
             }
         } catch (ex: Exception) {
+            metrics.recordGrpcDegraded("cards")
             logger.warn("Batch CardService degraded for {} accounts reason={}", accountIds.size, ex.javaClass.simpleName)
             accountIds.associateWith { emptyList() }
         }

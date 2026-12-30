@@ -9,6 +9,8 @@ import dev.finbridge.bff.client.CoreBankingGateway
 import dev.finbridge.bff.domain.AccountNotFoundException
 import dev.finbridge.bff.domain.AccountOverview
 import dev.finbridge.bff.domain.CardSummaryView
+import dev.finbridge.bff.domain.PixTransferPage
+import dev.finbridge.bff.pix.PixTransferService
 import kotlinx.coroutines.reactor.mono
 import org.springframework.security.access.prepost.PreAuthorize
 import reactor.core.publisher.Mono
@@ -17,6 +19,7 @@ import java.util.concurrent.CompletableFuture
 @DgsComponent
 class AccountDataFetcher(
     private val gateway: CoreBankingGateway,
+    private val pixTransferService: PixTransferService,
 ) {
 
     @DgsQuery
@@ -42,6 +45,20 @@ class AccountDataFetcher(
         } catch (_: AccountNotFoundException) {
             null
         }
+    }
+
+    @DgsQuery
+    @PreAuthorize("hasAuthority('SCOPE_banking:read')")
+    fun pixTransfers(
+        @InputArgument accountId: String,
+        @InputArgument limit: Int? = null,
+        @InputArgument offset: Int? = null,
+    ): Mono<PixTransferPage> = mono {
+        pixTransferService.listTransfers(
+            accountId = accountId,
+            limit = limit ?: PixTransferService.DEFAULT_LIMIT,
+            offset = offset ?: 0,
+        )
     }
 
     @DgsData(parentType = "AccountOverview", field = "cards")

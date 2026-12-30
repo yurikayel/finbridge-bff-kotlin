@@ -65,6 +65,13 @@ data class PixTransferResult(
     val duplicate: Boolean,
 )
 
+data class PixTransferPage(
+    val items: List<PixTransferResult>,
+    val limit: Int,
+    val offset: Int,
+    val totalCount: Long,
+)
+
 data class PixTransferEvent(
     val transferId: String,
     val idempotencyKey: String,

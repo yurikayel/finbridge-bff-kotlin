@@ -50,8 +50,8 @@ flowchart LR
 ./gradlew check --no-daemon
 ```
 
-- Unit tests cover LGPD masking, Resilience4j circuit-breaker degradation (`partial: true`, `degradedSections: ["cards"]`), real in-process gRPC stubs, OAuth2 JWT scope enforcement (`401`/`403`/`200`/`202`), and Netflix DGS GraphQL execution with `DataLoader` batching.
-- `FinBridgeIntegrationTest` uses **Testcontainers 1.21.4** (`postgres:16-alpine`, `apache/kafka:3.8.0` pinned for KRaft listener compatibility, `redis:7-alpine`). It skips automatically when Docker is unavailable locally and is enforced non-skipped in CI (latest `main` run: **18/18 tests passed, 0 skipped, 7/7 K8s manifests valid**).
+- Unit tests cover LGPD masking, Resilience4j circuit-breaker degradation (`partial: true`, `degradedSections: ["cards"]`), real in-process gRPC stubs, OAuth2 JWT scope enforcement (`401`/`403`/`200`/`202`), paginated Pix history bounds (`400` RFC 7807 on invalid `limit`/`offset`/account ID), custom Micrometer/Prometheus counters, and Netflix DGS GraphQL execution with `DataLoader` batching.
+- `FinBridgeIntegrationTest` uses **Testcontainers 1.21.4** (`postgres:16-alpine`, `apache/kafka:3.8.0` pinned for KRaft listener compatibility, `redis:7-alpine`). It skips automatically when Docker is unavailable locally and is enforced non-skipped in CI (**36/36 tests expected, 0 skipped, 7/7 K8s manifests valid**).
 
 ### 2. Run Full Stack with Docker Compose
 
@@ -98,6 +98,13 @@ curl -X POST http://localhost:8080/api/v1/pix/transfers \
      }'
 ```
 
+**REST — Paginated Pix Transfer History** (requires `SCOPE_banking:read`, `limit` in `1..100`, `offset >= 0`, LGPD-masked destinations, RFC 7807 `400` on invalid bounds/account ID):
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" \
+     "http://localhost:8080/api/v1/accounts/acc-001/pix/transfers?limit=20&offset=0"
+```
+
 **GraphQL — Account Overview with DataLoader-batched Cards** (requires `SCOPE_banking:read`):
 
 ```graphql
@@ -116,7 +123,30 @@ query {
 }
 ```
 
+**GraphQL — Paginated Pix Transfer History** (requires `SCOPE_banking:read`):
+
+```graphql
+query {
+  pixTransfers(accountId: "acc-001", limit: 20, offset: 0) {
+    limit
+    offset
+    totalCount
+    items {
+      id
+      maskedDestination
+      amountCents
+      status
+    }
+  }
+}
+```
+
 **Health & Metrics:** `/actuator/health/liveness`, `/actuator/health/readiness`, `/actuator/prometheus`.
+
+Custom Prometheus counters exposed by `BffMetrics`:
+- `finbridge_pix_transfers_total{outcome="requested|duplicate|processed|failed"}`
+- `finbridge_bff_cache_total{result="hit|miss|error"}`
+- `finbridge_grpc_degraded_total{section="cards"}`
 
 ## License
 

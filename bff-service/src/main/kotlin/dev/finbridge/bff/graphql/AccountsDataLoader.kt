@@ -9,7 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.future.future
 import org.dataloader.MappedBatchLoader
 import java.util.concurrent.CompletionStage
@@ -17,6 +17,11 @@ import java.util.concurrent.CompletionStage
 /**
  * Aligns root accountOverview fetches at GraphQL execution level 1 so PerLevelDataLoaderDispatchStrategy
  * never flushes level-2 cards DataLoader keys before slower sibling aliases finish resolving.
+ *
+ * Uses supervisorScope so a failing key never cancels sibling coroutines in flight. Missing accounts
+ * (AccountNotFoundException) map to null via omission from the result map. Unexpected failures and
+ * CancellationException propagate rather than masking outages as missing accounts; see
+ * docs/ADR-0001-dataloader-batching.md for the awaitAll/Try trade-off.
  */
 @DgsDataLoader(name = "accounts")
 class AccountsDataLoader(
@@ -27,7 +32,7 @@ class AccountsDataLoader(
 
     override fun load(keys: Set<String>): CompletionStage<Map<String, AccountOverview>> =
         loaderScope.future {
-            coroutineScope {
+            supervisorScope {
                 keys.map { id -> async { fetchAccountOrNull(id)?.let { id to it } } }
                     .awaitAll()
                     .filterNotNull()

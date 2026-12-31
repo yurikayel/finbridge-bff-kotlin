@@ -3,6 +3,7 @@ package dev.finbridge.bff.graphql
 import com.netflix.graphql.dgs.DgsQueryExecutor
 import dev.finbridge.banking.v1.accountResponse
 import dev.finbridge.bff.client.CoreBankingGateway
+import dev.finbridge.bff.domain.AccountNotFoundException
 import dev.finbridge.bff.domain.CardSummaryView
 import dev.finbridge.bff.domain.PixTransferPage
 import dev.finbridge.bff.domain.PixTransferResult
@@ -13,6 +14,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
@@ -70,6 +72,7 @@ class AccountGraphQlTest {
     @Test
     @WithMockUser(authorities = ["SCOPE_banking:read"])
     fun `executes accountOverview query and batches cards through DataLoader`() {
+        clearMocks(gateway)
         coEvery { gateway.getAccount("acc-001") } returns accountResponse {
             accountId = "acc-001"
             holderName = "Marina Oliveira"
@@ -233,6 +236,47 @@ class AccountGraphQlTest {
         assertEquals("Marina Oliveira", doc.read<String>("data.accountOverview.holderName"))
         assertEquals("1245890", doc.read<String>("data.accountOverview.balanceCents"))
         assertTrue(doc.read<List<Any>>("data.accountOverview.cards").isEmpty())
+        coVerify(exactly = 1) { gateway.batchGetCards(listOf("acc-001")) }
+    }
+
+    @Test
+    @WithMockUser(authorities = ["SCOPE_banking:read"])
+    fun `isolates missing account alias without cancelling valid sibling or batched cards`(): Unit {
+        clearMocks(gateway)
+        coEvery { gateway.getAccount("acc-001") } returns sampleAccount("acc-001", "Marina Oliveira", 1_245_890L)
+        coEvery { gateway.getAccount("acc-999") } throws AccountNotFoundException("acc-999")
+        coEvery { gateway.batchGetCards(listOf("acc-001")) } returns mapOf(
+            "acc-001" to listOf(CardSummaryView("card-001", "VISA", "4242", "ACTIVE", 1_500_000L, 312_400L, "BRL")),
+        )
+
+        val query = """
+            query {
+              valid: accountOverview(accountId: "acc-001") {
+                accountId
+                holderName
+                cards { cardId last4 }
+              }
+              missing: accountOverview(accountId: "acc-999") {
+                accountId
+                holderName
+                cards { cardId last4 }
+              }
+            }
+        """.trimIndent()
+
+        val result = dgsQueryExecutor.execute(query)
+        val data = result.getData<Map<String, Any?>>()
+        val valid = data["valid"] as Map<*, *>
+        val cards = valid["cards"] as List<*>
+        val firstCard = cards.single() as Map<*, *>
+
+        assertTrue(result.errors.isEmpty())
+        assertEquals("acc-001", valid["accountId"])
+        assertEquals("Marina Oliveira", valid["holderName"])
+        assertEquals("card-001", firstCard["cardId"])
+        assertEquals("4242", firstCard["last4"])
+        assertTrue(data.containsKey("missing"))
+        assertNull(data["missing"])
         coVerify(exactly = 1) { gateway.batchGetCards(listOf("acc-001")) }
     }
 

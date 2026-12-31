@@ -34,7 +34,7 @@ flowchart LR
 | :--- | :--- |
 | `:contracts-proto` | Proto3 contract (`banking.proto`) generating Java and `grpc-kotlin` Coroutines stubs (`AccountService`, `CardService` including `BatchGetCardSummaries`). |
 | `:core-banking-grpc` | Standalone gRPC server with fictional accounts/cards and injectable fault/delay seam (`CARD_FAULT_MODE=unavailable`, `CARD_DELAY_MS`). |
-| `:bff-service` | Spring Boot 3.4 WebFlux BFF exposing REST, Netflix DGS GraphQL (with batched `CardsDataLoader`), Resilience4j fallback (`partial: true`), reactive Redis cache (fail-open), PostgreSQL/Flyway idempotent Pix ledger, Kafka producer/consumer + DLT, OAuth2 JWT verification, LGPD masking, and Actuator probes/Prometheus metrics. |
+| `:bff-service` | Spring Boot 3.4 WebFlux BFF exposing REST, Netflix DGS GraphQL (with level-1 `AccountsDataLoader` + batched `CardsDataLoader`; see [ADR-0001](docs/ADR-0001-dataloader-batching.md)), Resilience4j fallback (`partial: true`), reactive Redis cache (fail-open), PostgreSQL/Flyway idempotent Pix ledger, Kafka producer/consumer + DLT, OAuth2 JWT verification, LGPD masking, and Actuator probes/Prometheus metrics. |
 
 ## Platform Artifacts
 
@@ -56,7 +56,7 @@ flowchart LR
 ```
 
 - Unit tests cover LGPD masking, Resilience4j circuit-breaker degradation (`partial: true`, `degradedSections: ["cards"]`), real in-process gRPC stubs, OAuth2 JWT scope enforcement (`401`/`403`/`200`/`202`), paginated Pix history bounds (`400` RFC 7807 on invalid `limit`/`offset`/account ID), Kafka DLT consumption (`PixDltConsumer` LGPD masking and non-throwing malformed payload handling), custom Micrometer/Prometheus counters, and Netflix DGS GraphQL execution with `DataLoader` batching.
-- `FinBridgeIntegrationTest` uses **Testcontainers 1.21.4** (`postgres:16-alpine`, `apache/kafka:3.8.0` pinned for KRaft listener compatibility, `redis:7-alpine`). It skips automatically when Docker is unavailable locally and is enforced non-skipped in CI (**42/42 tests expected, 0 skipped, 7/7 K8s manifests valid**).
+- `FinBridgeIntegrationTest` uses **Testcontainers 1.21.4** (`postgres:16-alpine`, `apache/kafka:3.8.0` pinned for KRaft listener compatibility, `redis:7-alpine`). It skips automatically when Docker is unavailable locally and is enforced non-skipped in CI (**43/43 tests expected, 0 skipped, 7/7 K8s manifests valid**).
 
 ### 2. Run Full Stack with Docker Compose
 

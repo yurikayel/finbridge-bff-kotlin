@@ -47,3 +47,7 @@ Quick triage procedures for the four primary failure modes of `bff-service`.
 1. Confirm `DB_URL`, `DB_USER`, and `DB_PASSWORD` secret keys exist in namespace `finbridge`.
 2. Verify NetworkPolicy allows egress to port `5432` in `data-services`.
 3. Never edit an already-applied migration (`V1__pix_transfers.sql`); add a new forward migration (`V2__...sql`) for schema changes.
+
+## Architecture Decisions
+
+- [ADR-0001: GraphQL DataLoader Level-1 Batching and Partial-Failure Isolation](ADR-0001-dataloader-batching.md) — explains the `graphql-java 22.3` `PerLevelDataLoaderDispatchStrategy` N+1 fix (`AccountsDataLoader`), `supervisorScope` sibling isolation, and missing vs unexpected error semantics.

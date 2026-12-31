@@ -23,6 +23,17 @@ groups:
           description: "finbridge_pix_transfers_total{outcome=\"failed\"} is greater than zero over the last 5 minutes."
           runbook: "docs/ONCALL_PLAYBOOK.md#2-kafka-dlt-growth-pixtransferrequesteddlt"
 
+      - alert: FinBridgePixDltEvents
+        expr: sum(rate(finbridge_pix_dlt_total[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: finbridge-bff
+        annotations:
+          summary: "Messages landed on pix.transfer.requested.DLT"
+          description: "finbridge_pix_dlt_total has been incrementing over the last 5 minutes."
+          runbook: "docs/ONCALL_PLAYBOOK.md#2-kafka-dlt-growth-pixtransferrequesteddlt"
+
       - alert: FinBridgeCacheErrors
         expr: sum(rate(finbridge_bff_cache_total{result="error"}[5m])) > 0
         for: 5m

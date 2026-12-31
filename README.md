@@ -56,7 +56,7 @@ flowchart LR
 ```
 
 - Unit tests cover LGPD masking, Resilience4j circuit-breaker degradation (`partial: true`, `degradedSections: ["cards"]`), real in-process gRPC stubs, OAuth2 JWT scope enforcement (`401`/`403`/`200`/`202`), paginated Pix history bounds (`400` RFC 7807 on invalid `limit`/`offset`/account ID), Kafka DLT consumption (`PixDltConsumer` LGPD masking and non-throwing malformed payload handling), custom Micrometer/Prometheus counters, and Netflix DGS GraphQL execution with `DataLoader` batching.
-- `FinBridgeIntegrationTest` uses **Testcontainers 1.21.4** (`postgres:16-alpine`, `apache/kafka:3.8.0` pinned for KRaft listener compatibility, `redis:7-alpine`). It skips automatically when Docker is unavailable locally and is enforced non-skipped in CI (**38/38 tests expected, 0 skipped, 7/7 K8s manifests valid**).
+- `FinBridgeIntegrationTest` uses **Testcontainers 1.21.4** (`postgres:16-alpine`, `apache/kafka:3.8.0` pinned for KRaft listener compatibility, `redis:7-alpine`). It skips automatically when Docker is unavailable locally and is enforced non-skipped in CI (**39/39 tests expected, 0 skipped, 7/7 K8s manifests valid**).
 
 ### 2. Run Full Stack with Docker Compose
 

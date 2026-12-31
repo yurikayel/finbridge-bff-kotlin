@@ -15,6 +15,8 @@ import dev.finbridge.bff.service.AccountOverviewService
 import dev.finbridge.bff.util.CorrelationIdWebFilter
 import io.mockk.coEvery
 import io.mockk.mockk
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.reactive.WebFluxTest
@@ -150,6 +152,46 @@ class SecurityAndRestControllerTest {
             .expectBody()
             .jsonPath("$.id").isEqualTo(transferId.toString())
             .jsonPath("$.maskedDestination").isEqualTo("ma***@example.com")
+    }
+
+    @Test
+    fun `echoes incoming X-Correlation-Id and generates valid id when omitted`(): Unit {
+        coEvery { overviewService.getOverview("acc-001") } returns AccountOverview(
+            accountId = "acc-001",
+            holderName = "Marina Oliveira",
+            maskedDocument = "***.456.789-**",
+            branchCode = "0001",
+            accountNumber = "102938-4",
+            balanceCents = 1_245_890L,
+            currency = "BRL",
+            status = "ACTIVE",
+            updatedAt = "2026-01-15T10:30:00Z",
+            cards = emptyList(),
+            partial = false,
+            degradedSections = emptyList(),
+            cacheStatus = "HIT",
+        )
+        val token = signJwt("banking:read")
+
+        webTestClient.get()
+            .uri("/api/v1/accounts/acc-001/overview")
+            .header(CorrelationIdWebFilter.HEADER_NAME, "corr-echo-verbatim-42")
+            .headers { it.setBearerAuth(token) }
+            .exchange()
+            .expectStatus().isOk
+            .expectHeader().valueEquals(CorrelationIdWebFilter.HEADER_NAME, "corr-echo-verbatim-42")
+
+        val generated = webTestClient.get()
+            .uri("/api/v1/accounts/acc-001/overview")
+            .headers { it.setBearerAuth(token) }
+            .exchange()
+            .expectStatus().isOk
+            .returnResult(String::class.java)
+            .responseHeaders
+            .getFirst(CorrelationIdWebFilter.HEADER_NAME)
+
+        assertFalse(generated.isNullOrBlank())
+        assertEquals(generated, UUID.fromString(generated).toString())
     }
 
     private fun signJwt(scope: String): String {

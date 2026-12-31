@@ -8,6 +8,7 @@ import dev.finbridge.bff.domain.PixTransferPage
 import dev.finbridge.bff.domain.PixTransferResult
 import dev.finbridge.bff.domain.PixTransferStatus
 import dev.finbridge.bff.pix.PixTransferService
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -25,6 +26,7 @@ import org.springframework.test.context.TestPropertySource
 @SpringBootTest(
     classes = [
         AccountDataFetcher::class,
+        AccountsDataLoader::class,
         CardsDataLoader::class,
         PixMutationFetcher::class,
         AccountGraphQlTest.TestConfig::class,
@@ -167,6 +169,83 @@ class AccountGraphQlTest {
         assertEquals(7, doc.read<Int>("data.pixTransfers.totalCount"))
         assertEquals(txId.toString(), doc.read<String>("data.pixTransfers.items[0].id"))
         assertEquals("ma***@example.com", doc.read<String>("data.pixTransfers.items[0].maskedDestination"))
+    }
+
+    @Test
+    @WithMockUser(authorities = ["SCOPE_banking:read"])
+    fun `batches aliased accountOverview cards into a single DataLoader gRPC call`(): Unit {
+        clearMocks(gateway)
+        coEvery { gateway.getAccount("acc-001") } returns sampleAccount("acc-001", "Marina Oliveira", 1_245_890L)
+        coEvery { gateway.getAccount("acc-002") } coAnswers {
+            kotlinx.coroutines.delay(50)
+            sampleAccount("acc-002", "Carlos Souza", 540_000L)
+        }
+        coEvery { gateway.batchGetCards(match { it.toSet() == setOf("acc-001", "acc-002") }) } returns mapOf(
+            "acc-001" to listOf(CardSummaryView("card-001", "VISA", "4242", "ACTIVE", 1_500_000L, 312_400L, "BRL")),
+            "acc-002" to listOf(CardSummaryView("card-003", "ELO", "1107", "ACTIVE", 800_000L, 190_000L, "BRL")),
+        )
+
+        val query = """
+            query {
+              a1: accountOverview(accountId: "acc-001") {
+                accountId
+                cards { cardId last4 }
+              }
+              a2: accountOverview(accountId: "acc-002") {
+                accountId
+                cards { cardId last4 }
+              }
+            }
+        """.trimIndent()
+
+        val doc = dgsQueryExecutor.executeAndGetDocumentContext(query)
+
+        assertEquals("acc-001", doc.read<String>("data.a1.accountId"))
+        assertEquals("card-001", doc.read<String>("data.a1.cards[0].cardId"))
+        assertEquals("4242", doc.read<String>("data.a1.cards[0].last4"))
+        assertEquals("acc-002", doc.read<String>("data.a2.accountId"))
+        assertEquals("card-003", doc.read<String>("data.a2.cards[0].cardId"))
+        assertEquals("1107", doc.read<String>("data.a2.cards[0].last4"))
+        coVerify(exactly = 1) { gateway.batchGetCards(match { it.toSet() == setOf("acc-001", "acc-002") }) }
+    }
+
+    @Test
+    @WithMockUser(authorities = ["SCOPE_banking:read"])
+    fun `resolves accountOverview with empty cards when batchGetCards returns empty list`(): Unit {
+        clearMocks(gateway)
+        coEvery { gateway.getAccount("acc-001") } returns sampleAccount("acc-001", "Marina Oliveira", 1_245_890L)
+        coEvery { gateway.batchGetCards(listOf("acc-001")) } returns mapOf("acc-001" to emptyList())
+
+        val query = """
+            query {
+              accountOverview(accountId: "acc-001") {
+                accountId
+                holderName
+                balanceCents
+                cards { cardId last4 }
+              }
+            }
+        """.trimIndent()
+
+        val doc = dgsQueryExecutor.executeAndGetDocumentContext(query)
+
+        assertEquals("acc-001", doc.read<String>("data.accountOverview.accountId"))
+        assertEquals("Marina Oliveira", doc.read<String>("data.accountOverview.holderName"))
+        assertEquals("1245890", doc.read<String>("data.accountOverview.balanceCents"))
+        assertTrue(doc.read<List<Any>>("data.accountOverview.cards").isEmpty())
+        coVerify(exactly = 1) { gateway.batchGetCards(listOf("acc-001")) }
+    }
+
+    private fun sampleAccount(id: String, holder: String, balance: Long) = accountResponse {
+        accountId = id
+        holderName = holder
+        maskedDocument = "***.456.789-**"
+        branchCode = "0001"
+        accountNumber = "102938-4"
+        balanceCents = balance
+        currency = "BRL"
+        status = "ACTIVE"
+        updatedAt = "2026-01-15T10:30:00Z"
     }
 
     @Test

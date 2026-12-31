@@ -134,3 +134,68 @@ jobs:
 
           print(f"Observability validation OK: panels={len(panels)} alert_rules={len(rule_exprs)} metrics={sorted(required_metrics)}")
           EOF
+
+      - name: Validate OpenAPI 3.1 contract and REST route parity
+        run: |
+          python3 - <<'EOF'
+          import re
+          from pathlib import Path
+          import yaml
+
+          spec = yaml.safe_load(Path("docs/openapi.yaml").read_text(encoding="utf-8"))
+          assert isinstance(spec, dict), "docs/openapi.yaml must parse to a mapping"
+          version = str(spec.get("openapi", ""))
+          assert version.startswith("3.1"), f"Expected OpenAPI 3.1.x, got {version!r}"
+
+          components = spec.get("components", {})
+          assert "ProblemDetail" in components.get("schemas", {}), "Missing ProblemDetail schema"
+          assert "bearerAuth" in components.get("securitySchemes", {}), "Missing bearerAuth security scheme"
+
+          paths = spec.get("paths", {})
+          assert isinstance(paths, dict) and paths, "docs/openapi.yaml must define non-empty paths"
+          spec_routes = {
+              (method.upper(), path)
+              for path, ops in paths.items()
+              if isinstance(ops, dict)
+              for method in ops
+              if method.lower() in {"get", "post", "put", "patch", "delete"}
+          }
+
+          def normalize(prefix: str, suffix: str) -> str:
+              combined = f"/{prefix.strip('/')}/{suffix.strip('/')}".replace("//", "/")
+              return combined.rstrip("/") or "/"
+
+          def extract_first_path(args: str) -> str:
+              match = re.search(r'"([^"]*)"', args)
+              return match.group(1) if match else ""
+
+          api_dir = Path("bff-service/src/main/kotlin/dev/finbridge/bff/api")
+          controller_routes = set()
+          for kt_file in sorted(api_dir.glob("*.kt")):
+              src = kt_file.read_text(encoding="utf-8")
+              if "@RestController" not in src:
+                  continue
+              class_match = re.search(r'@RequestMapping\(([^)]*)\)', src)
+              prefix = extract_first_path(class_match.group(1)) if class_match else ""
+              for method_match in re.finditer(r'@(Get|Post)Mapping\(([^)]*)\)', src):
+                  http_method = method_match.group(1).upper()
+                  suffix = extract_first_path(method_match.group(2))
+                  controller_routes.add((http_method, normalize(prefix, suffix)))
+
+          assert controller_routes, f"No REST controller routes discovered in {api_dir}"
+          missing = sorted(controller_routes - spec_routes)
+          assert not missing, f"OpenAPI spec missing controller routes: {missing}"
+
+          extra = sorted(spec_routes - controller_routes)
+          assert not extra, f"OpenAPI spec defines undocumented/unknown routes: {extra}"
+
+          history_params = {
+              p["name"]: p.get("schema", {})
+              for p in paths["/api/v1/accounts/{id}/pix/transfers"]["get"].get("parameters", [])
+              if isinstance(p, dict) and "name" in p
+          }
+          assert history_params["limit"].get("minimum") == 1 and history_params["limit"].get("maximum") == 100
+          assert history_params["offset"].get("minimum") == 0
+
+          print(f"OpenAPI validation OK: version={version} routes={sorted(controller_routes)}")
+          EOF

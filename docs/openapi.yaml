@@ -1,0 +1,479 @@
+openapi: 3.1.0
+info:
+  title: FinBridge Banking BFF API
+  version: 1.0.0
+  description: >-
+    Reactive Backend-for-Frontend REST API for account overviews, LGPD-masked
+    Pix transfer history, Server-Sent Events (SSE), and idempotent Pix transfer
+    initiation. All endpoints require OAuth2 JWT bearer authentication with
+    scoped authorities (`SCOPE_banking:read` or `SCOPE_pix:write`).
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+security:
+  - bearerAuth: []
+tags:
+  - name: Accounts
+    description: Account overview, Pix history, and real-time event streaming.
+  - name: Pix
+    description: Idempotent asynchronous Pix transfer requests.
+paths:
+  /api/v1/accounts/{accountId}/overview:
+    get:
+      tags: [Accounts]
+      summary: Get account overview
+      operationId: getAccountOverview
+      description: >-
+        Aggregates account details and card summaries via gRPC-Kotlin with a
+        15s fail-open Redis cache and Resilience4j circuit-breaker fallback
+        (`partial: true`, `degradedSections: ["cards"]`). Requires
+        `SCOPE_banking:read`.
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          description: Account identifier.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - $ref: "#/components/parameters/CorrelationId"
+      responses:
+        "200":
+          description: Account overview returned successfully.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountOverview"
+        "401":
+          description: Missing or invalid bearer JWT.
+        "403":
+          description: Missing required `SCOPE_banking:read` scope.
+        "404":
+          description: Account not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "502":
+          description: Upstream core banking gRPC error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+
+  /api/v1/accounts/{id}/events:
+    get:
+      tags: [Accounts]
+      summary: Stream account-scoped Pix transfer events (SSE)
+      operationId: streamAccountEvents
+      description: >-
+        Streams real-time LGPD-masked `pix-transfer` Server-Sent Events scoped
+        strictly to the requested account ID. Requires `SCOPE_banking:read`.
+      parameters:
+        - $ref: "#/components/parameters/AccountIdPath"
+        - $ref: "#/components/parameters/CorrelationId"
+      responses:
+        "200":
+          description: Server-Sent Events stream of `pix-transfer` events.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/PixTransferEvent"
+        "400":
+          description: Invalid account ID format.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Missing or invalid bearer JWT.
+        "403":
+          description: Missing required `SCOPE_banking:read` scope.
+
+  /api/v1/accounts/{id}/pix/transfers:
+    get:
+      tags: [Accounts]
+      summary: List paginated Pix transfer history
+      operationId: listPixTransfers
+      description: >-
+        Returns paginated, LGPD-masked Pix transfer history for an account.
+        Requires `SCOPE_banking:read`.
+      parameters:
+        - $ref: "#/components/parameters/AccountIdPath"
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of records to return (1..100).
+          schema:
+            type: integer
+            format: int32
+            default: 20
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          required: false
+          description: Non-negative number of records to skip.
+          schema:
+            type: integer
+            format: int32
+            default: 0
+            minimum: 0
+        - $ref: "#/components/parameters/CorrelationId"
+      responses:
+        "200":
+          description: Paginated Pix transfers returned successfully.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PixTransferPage"
+        "400":
+          description: Invalid account ID or pagination bounds.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Missing or invalid bearer JWT.
+        "403":
+          description: Missing required `SCOPE_banking:read` scope.
+
+  /api/v1/pix/transfers:
+    post:
+      tags: [Pix]
+      summary: Request an idempotent Pix transfer
+      operationId: requestPixTransfer
+      description: >-
+        Persists a Pix transfer idempotently in PostgreSQL and publishes a
+        `pix.transfer.requested` Kafka event on first submission. Returns `202`
+        for new transfers and `200` for idempotent duplicate replays. Requires
+        `SCOPE_pix:write`.
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PixTransferRequest"
+      responses:
+        "200":
+          description: Duplicate idempotency key; existing transfer returned.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PixTransferResult"
+        "202":
+          description: New Pix transfer accepted for asynchronous processing.
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PixTransferResult"
+        "400":
+          description: Validation error or invalid request.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Missing or invalid bearer JWT.
+        "403":
+          description: Missing required `SCOPE_pix:write` scope.
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        OAuth2 JWT verified against `jwk-set-uri` (or HS256 secret in local/test
+        environments). Endpoints enforce `SCOPE_banking:read` or
+        `SCOPE_pix:write`.
+  parameters:
+    AccountIdPath:
+      name: id
+      in: path
+      required: true
+      description: Account identifier matching `^[a-zA-Z0-9_-]{1,64}$`.
+      schema:
+        type: string
+        pattern: "^[a-zA-Z0-9_-]{1,64}$"
+        minLength: 1
+        maxLength: 64
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Optional caller correlation ID (generated if omitted, truncated to 128 chars).
+      schema:
+        type: string
+        maxLength: 128
+  headers:
+    CorrelationId:
+      description: Echoed or server-generated correlation ID.
+      schema:
+        type: string
+        maxLength: 128
+  schemas:
+    ProblemDetail:
+      type: object
+      description: RFC 7807 / RFC 9457 error payload returned by ApiExceptionHandler.
+      required:
+        - type
+        - title
+        - status
+        - detail
+      properties:
+        type:
+          type: string
+          format: uri
+          example: https://finbridge.example/problems/400
+        title:
+          type: string
+          example: Invalid request
+        status:
+          type: integer
+          format: int32
+          example: 400
+        detail:
+          type: string
+          example: limit must be between 1 and 100
+        instance:
+          type: string
+          format: uri
+        correlationId:
+          type: string
+          maxLength: 128
+
+    CardSummaryView:
+      type: object
+      required:
+        - cardId
+        - brand
+        - last4
+        - status
+        - limitCents
+        - usedCents
+        - currency
+      properties:
+        cardId:
+          type: string
+        brand:
+          type: string
+        last4:
+          type: string
+        status:
+          type: string
+        limitCents:
+          type: integer
+          format: int64
+        usedCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+
+    AccountOverview:
+      type: object
+      required:
+        - accountId
+        - holderName
+        - maskedDocument
+        - branchCode
+        - accountNumber
+        - balanceCents
+        - currency
+        - status
+        - updatedAt
+        - cards
+        - partial
+        - degradedSections
+        - cacheStatus
+      properties:
+        accountId:
+          type: string
+        holderName:
+          type: string
+        maskedDocument:
+          type: string
+          description: LGPD-masked CPF/document.
+        branchCode:
+          type: string
+        accountNumber:
+          type: string
+          description: LGPD-masked account number.
+        balanceCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        status:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+        cards:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardSummaryView"
+        partial:
+          type: boolean
+        degradedSections:
+          type: array
+          items:
+            type: string
+        cacheStatus:
+          type: string
+          enum: [HIT, MISS]
+          default: MISS
+
+    PixTransferRequest:
+      type: object
+      required:
+        - idempotencyKey
+        - sourceAccountId
+        - destinationKey
+        - amountCents
+      properties:
+        idempotencyKey:
+          type: string
+          minLength: 1
+          maxLength: 128
+        sourceAccountId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        destinationKey:
+          type: string
+          minLength: 1
+          maxLength: 140
+        amountCents:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+          default: BRL
+
+    PixTransferStatus:
+      type: string
+      enum: [PENDING, PROCESSED, FAILED]
+
+    PixTransferResult:
+      type: object
+      required:
+        - id
+        - idempotencyKey
+        - sourceAccountId
+        - maskedDestination
+        - amountCents
+        - currency
+        - status
+        - correlationId
+        - duplicate
+      properties:
+        id:
+          type: string
+          format: uuid
+        idempotencyKey:
+          type: string
+        sourceAccountId:
+          type: string
+        maskedDestination:
+          type: string
+          description: LGPD-masked Pix destination key.
+        amountCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        status:
+          $ref: "#/components/schemas/PixTransferStatus"
+        correlationId:
+          type: string
+        duplicate:
+          type: boolean
+
+    PixTransferPage:
+      type: object
+      required:
+        - items
+        - limit
+        - offset
+        - totalCount
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PixTransferResult"
+        limit:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+        offset:
+          type: integer
+          format: int32
+          minimum: 0
+        totalCount:
+          type: integer
+          format: int64
+          minimum: 0
+
+    PixTransferEvent:
+      type: object
+      required:
+        - transferId
+        - idempotencyKey
+        - sourceAccountId
+        - maskedDestination
+        - amountCents
+        - currency
+        - correlationId
+        - status
+      properties:
+        transferId:
+          type: string
+        idempotencyKey:
+          type: string
+        sourceAccountId:
+          type: string
+        maskedDestination:
+          type: string
+          description: LGPD-masked Pix destination key.
+        amountCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        correlationId:
+          type: string
+        status:
+          $ref: "#/components/schemas/PixTransferStatus"

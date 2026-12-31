@@ -11,6 +11,10 @@ class BffMetrics(
         meterRegistry.counter(PIX_TRANSFERS_METRIC, "outcome", outcome).increment()
     }
 
+    fun recordPixDlt(reason: String) {
+        meterRegistry.counter(PIX_DLT_METRIC, "reason", reason).increment()
+    }
+
     fun recordCacheResult(result: String) {
         meterRegistry.counter(CACHE_METRIC, "result", result).increment()
     }
@@ -21,6 +25,7 @@ class BffMetrics(
 
     companion object {
         const val PIX_TRANSFERS_METRIC = "finbridge_pix_transfers_total"
+        const val PIX_DLT_METRIC = "finbridge_pix_dlt_total"
         const val CACHE_METRIC = "finbridge_bff_cache_total"
         const val GRPC_DEGRADED_METRIC = "finbridge_grpc_degraded_total"
     }

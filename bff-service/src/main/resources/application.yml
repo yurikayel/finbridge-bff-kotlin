@@ -65,6 +65,7 @@ finbridge:
   kafka:
     pix-topic: ${PIX_TOPIC:pix.transfer.requested}
     pix-dlt-topic: ${PIX_DLT_TOPIC:pix.transfer.requested.DLT}
+    dlt-group-id: ${KAFKA_DLT_CONSUMER_GROUP:finbridge-bff-pix-dlt}
   resilience:
     card-timeout-ms: ${CARD_TIMEOUT_MS:450}
     card-failure-rate-threshold: ${CARD_FAILURE_RATE_THRESHOLD:50}

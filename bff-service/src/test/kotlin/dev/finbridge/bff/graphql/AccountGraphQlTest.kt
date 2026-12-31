@@ -26,6 +26,7 @@ import org.springframework.test.context.TestPropertySource
 @SpringBootTest(
     classes = [
         AccountDataFetcher::class,
+        AccountsDataLoader::class,
         CardsDataLoader::class,
         PixMutationFetcher::class,
         AccountGraphQlTest.TestConfig::class,
@@ -175,7 +176,10 @@ class AccountGraphQlTest {
     fun `batches aliased accountOverview cards into a single DataLoader gRPC call`(): Unit {
         clearMocks(gateway)
         coEvery { gateway.getAccount("acc-001") } returns sampleAccount("acc-001", "Marina Oliveira", 1_245_890L)
-        coEvery { gateway.getAccount("acc-002") } returns sampleAccount("acc-002", "Carlos Souza", 540_000L)
+        coEvery { gateway.getAccount("acc-002") } coAnswers {
+            kotlinx.coroutines.delay(50)
+            sampleAccount("acc-002", "Carlos Souza", 540_000L)
+        }
         coEvery { gateway.batchGetCards(match { it.toSet() == setOf("acc-001", "acc-002") }) } returns mapOf(
             "acc-001" to listOf(CardSummaryView("card-001", "VISA", "4242", "ACTIVE", 1_500_000L, 312_400L, "BRL")),
             "acc-002" to listOf(CardSummaryView("card-003", "ELO", "1107", "ACTIVE", 800_000L, 190_000L, "BRL")),

@@ -5,8 +5,10 @@ import dev.finbridge.bff.cache.OverviewCache
 import dev.finbridge.bff.domain.AccountOverview
 import dev.finbridge.bff.domain.PixTransferRequest
 import dev.finbridge.bff.domain.PixTransferStatus
+import dev.finbridge.bff.metrics.BffMetrics
 import dev.finbridge.bff.pix.PixTransferRepository
 import dev.finbridge.bff.pix.PixTransferService
+import io.micrometer.core.instrument.MeterRegistry
 import kotlinx.coroutines.runBlocking
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.clients.consumer.KafkaConsumer
@@ -55,6 +57,9 @@ class FinBridgeIntegrationTest {
     @Autowired
     private lateinit var objectMapper: ObjectMapper
 
+    @Autowired
+    private lateinit var meterRegistry: MeterRegistry
+
     @Test
     fun `persists idempotent Pix transfer processes Kafka event and routes poison payload to DLT`() = runBlocking {
         val idemKey = "idem-it-${UUID.randomUUID()}"
@@ -77,6 +82,7 @@ class FinBridgeIntegrationTest {
         val processed = awaitProcessed(idemKey)
         assertEquals(PixTransferStatus.PROCESSED, processed.status)
 
+        val beforeDltCount = dltCount("processing_error")
         val poisonKey = "poison-${UUID.randomUUID()}"
         val poisonPayload = objectMapper.writeValueAsString(
             mapOf(
@@ -93,6 +99,20 @@ class FinBridgeIntegrationTest {
 
         val dltRecord = pollForDltRecord(poisonKey)
         assertNotNull(dltRecord, "Expected poison event to land on pix.transfer.requested.DLT")
+        assertEquals(beforeDltCount + 1.0, awaitDltCount("processing_error", beforeDltCount + 1.0))
+    }
+
+    @Test
+    fun `consumes malformed Pix payload from DLT and increments Prometheus metric`(): Unit = runBlocking {
+        val beforeDltCount = dltCount("malformed_payload")
+        val poisonKey = "malformed-${UUID.randomUUID()}"
+        val malformedPayload = """{"destinationKey":"secret@example.com", broken"""
+
+        kafkaTemplate.send("pix.transfer.requested", poisonKey, malformedPayload).get()
+
+        val dltRecord = pollForDltRecord(poisonKey)
+        assertNotNull(dltRecord, "Expected malformed event to land on pix.transfer.requested.DLT")
+        assertEquals(beforeDltCount + 1.0, awaitDltCount("malformed_payload", beforeDltCount + 1.0))
     }
 
     @Test
@@ -156,6 +176,22 @@ class FinBridgeIntegrationTest {
             kotlinx.coroutines.delay(250L)
         }
         error("Timed out waiting for Pix transfer $idempotencyKey to reach PROCESSED")
+    }
+
+    private fun dltCount(reason: String): Double =
+        meterRegistry.find(BffMetrics.PIX_DLT_METRIC)
+            .tag("reason", reason)
+            .counter()
+            ?.count() ?: 0.0
+
+    private suspend fun awaitDltCount(reason: String, expected: Double): Double {
+        val deadline = System.currentTimeMillis() + 15_000L
+        while (System.currentTimeMillis() < deadline) {
+            val current = dltCount(reason)
+            if (current >= expected) return current
+            kotlinx.coroutines.delay(250L)
+        }
+        error("Timed out waiting for ${BffMetrics.PIX_DLT_METRIC}{reason=$reason} to reach $expected (actual=${dltCount(reason)})")
     }
 
     private fun pollForDltRecord(expectedKey: String): String? {

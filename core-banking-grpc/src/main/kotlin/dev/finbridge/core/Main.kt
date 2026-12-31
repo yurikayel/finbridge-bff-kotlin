@@ -7,8 +7,13 @@ import org.slf4j.LoggerFactory
 
 private val logger = LoggerFactory.getLogger("CoreBankingGrpcMain")
 
-fun buildServer(port: Int, faultInjector: CardFaultInjector = CardFaultInjector.NONE): Server =
+fun buildServer(
+    port: Int,
+    faultInjector: CardFaultInjector = CardFaultInjector.NONE,
+    onCorrelationId: ((String?) -> Unit)? = null,
+): Server =
     ServerBuilder.forPort(port)
+        .intercept(CorrelationIdServerInterceptor(onCorrelationId))
         .addService(AccountGrpcService())
         .addService(CardGrpcService(faultInjector = faultInjector))
         .build()

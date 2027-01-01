@@ -56,6 +56,9 @@ management:
 finbridge:
   security:
     jwt-hs256-secret: ${JWT_HS256_SECRET:}
+  graphql:
+    max-depth: ${GRAPHQL_MAX_DEPTH:8}
+    max-complexity: ${GRAPHQL_MAX_COMPLEXITY:100}
   grpc:
     host: ${CORE_GRPC_HOST:localhost}
     port: ${CORE_GRPC_PORT:9090}

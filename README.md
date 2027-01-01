@@ -52,9 +52,11 @@ flowchart LR
 ### 1. Build & Test (JDK 21)
 
 ```bash
+python3 scripts/check_hardening.py
 ./gradlew check --no-daemon
 ```
 
+- **Hardening v3.2 static gate (`scripts/check_hardening.py`):** Runs in CI (`build-and-test`) using a Kotlin tokenizer and balanced-delimiter structural analyzer (fallback for `detekt 1.23.8`, which is compiled against Kotlin `2.0.21` and fails at runtime under Kotlin `2.1.0`). Enforces non-comment limits: `LongMethod` `<= 30` (prod) / `<= 45` (test), `LongParameterList` `<= 5` (ignoring `data class` primary constructors to match Detekt defaults for contract DTOs), `NestedBlockDepth` `<= 4`, `CyclomaticComplexMethod` `<= 15`, and `LargeClass` `<= 350`.
 - Unit tests cover LGPD masking, Resilience4j circuit-breaker degradation (`partial: true`, `degradedSections: ["cards"]`), real in-process gRPC stubs, OAuth2 JWT scope enforcement (`401`/`403`/`200`/`202`), paginated Pix history bounds (`400` RFC 7807 on invalid `limit`/`offset`/account ID), Kafka DLT consumption (`PixDltConsumer` LGPD masking and non-throwing malformed payload handling), custom Micrometer/Prometheus counters, and Netflix DGS GraphQL execution with `DataLoader` batching plus max query depth/complexity DoS guards (`finbridge.graphql.max-depth: 8`, `finbridge.graphql.max-complexity: 100`).
 - `FinBridgeIntegrationTest` uses **Testcontainers 1.21.4** (`postgres:16-alpine`, `apache/kafka:3.8.0` pinned for KRaft listener compatibility, `redis:7-alpine`). It skips automatically when Docker is unavailable locally and is enforced non-skipped in CI (**57/57 tests expected, 0 skipped, 7/7 K8s manifests valid**).
 

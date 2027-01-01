@@ -28,6 +28,9 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      - name: Enforce Kotlin Hardening v3.2 complexity limits
+        run: python3 scripts/check_hardening.py
+
       - name: Build and run unit + Testcontainers integration tests
         run: ./gradlew check --no-daemon
 

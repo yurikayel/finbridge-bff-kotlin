@@ -1,8 +1,8 @@
 # On-Call Playbook — FinBridge BFF
 
-Quick triage procedures for the four primary failure modes of `bff-service`.
+Quick triage procedures for the five primary failure modes of `bff-service`.
 
-> **Observability-as-Code:** Alert rules (`observability/prometheus-alerts.yml`) and the Grafana v10+ dashboard (`observability/grafana-dashboard.json`) reference the metrics scraped from `/actuator/prometheus` (`finbridge_grpc_degraded_total`, `finbridge_pix_transfers_total`, `finbridge_bff_cache_total`, and `http_server_requests_seconds_bucket`). They are versioned and statically validated in CI — import them into your Prometheus/Grafana stack before relying on automated paging.
+> **Observability-as-Code:** Alert rules (`observability/prometheus-alerts.yml`) and the Grafana v10+ dashboard (`observability/grafana-dashboard.json`) reference the metrics scraped from `/actuator/prometheus` (`finbridge_grpc_degraded_total`, `finbridge_pix_transfers_total`, `finbridge_pix_dlt_total`, `finbridge_bff_cache_total`, `finbridge_rate_limit_rejected_total`, and `http_server_requests_seconds_bucket`). They are versioned and statically validated in CI — import them into your Prometheus/Grafana stack before relying on automated paging.
 
 ## 1. `CardService` Circuit Breaker Open / Degraded Responses
 
@@ -47,6 +47,17 @@ Quick triage procedures for the four primary failure modes of `bff-service`.
 1. Confirm `DB_URL`, `DB_USER`, and `DB_PASSWORD` secret keys exist in namespace `finbridge`.
 2. Verify NetworkPolicy allows egress to port `5432` in `data-services`.
 3. Never edit an already-applied migration (`V1__pix_transfers.sql`); add a new forward migration (`V2__...sql`) for schema changes.
+
+## 5. Rate Limit Rejections (HTTP 429)
+
+**Symptoms:**
+- Callers on `/api/v1/**` or `/graphql` receive `429 Too Many Requests` (`application/problem+json`) with `Retry-After` and `X-RateLimit-Remaining: 0`.
+- `finbridge_rate_limit_rejected_total{route="api|graphql"}` increases (`/actuator/**` probes are always bypassed).
+
+**Triage:**
+1. Check `route` label (`api` vs `graphql`) and correlate with gateway/Apigee SpikeArrest and client retry storms.
+2. Confirm whether `RATE_LIMIT_RPS` (default `100.0`) and `RATE_LIMIT_BURST` (default `200`) match current replica traffic; adjust via ConfigMap/env only if traffic is legitimate.
+3. Clients should honor `Retry-After` with jittered backoff; setting `RATE_LIMIT_RPS=0` or `RATE_LIMIT_BURST=0` disables the in-process limiter during emergency mitigation.
 
 ## Architecture Decisions
 

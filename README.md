@@ -43,7 +43,7 @@ flowchart LR
 - **`k8s/`**: Namespace (`restricted` Pod Security), ConfigMap, non-root `readOnlyRootFilesystem` Deployment with liveness/readiness probes, Service, HPA, PDB, and NetworkPolicy. Validated in CI with `kubeconform -strict` (**7/7 resources valid**).
 - **`docs/openapi.yaml`**: Committed OpenAPI 3.1 contract documenting all REST endpoints, RFC 7807 `ProblemDetail`, pagination bounds (`limit` `1..100`, `offset >= 0`), and `bearerAuth` OAuth2 JWT security. Offline route-parity validated against the Kotlin controllers in CI.
 - **`observability/`**: Observability-as-Code artifacts validated offline in CI (JSON/YAML syntax + exact metric-name checks against `BffMetrics.kt` and `application.yml`, **not deployed to a live Prometheus/Grafana cluster**):
-  - `observability/prometheus-alerts.yml`: Alert rules for `finbridge_grpc_degraded_total`, `finbridge_pix_transfers_total{outcome="failed"}`, `finbridge_pix_dlt_total`, `finbridge_bff_cache_total{result="error"}`, and `http_server_requests_seconds_bucket`.
+  - `observability/prometheus-alerts.yml`: Alert rules for `finbridge_grpc_degraded_total`, `finbridge_pix_transfers_total{outcome="failed"}`, `finbridge_pix_dlt_total`, `finbridge_bff_cache_total{result="error"}`, `finbridge_rate_limit_rejected_total`, and `http_server_requests_seconds_bucket`.
   - `observability/grafana-dashboard.json`: Grafana v10+ (`schemaVersion: 39`) dashboard referencing those same exported metrics.
 - **`docker-compose.yml`**: Full local stack with `postgres:16-alpine`, `redis:7-alpine`, `apache/kafka:3.8.0` (KRaft, aligned with the Testcontainers pin), `core-banking-grpc`, and `bff-service`.
 
@@ -56,7 +56,7 @@ flowchart LR
 ```
 
 - Unit tests cover LGPD masking, Resilience4j circuit-breaker degradation (`partial: true`, `degradedSections: ["cards"]`), real in-process gRPC stubs, OAuth2 JWT scope enforcement (`401`/`403`/`200`/`202`), paginated Pix history bounds (`400` RFC 7807 on invalid `limit`/`offset`/account ID), Kafka DLT consumption (`PixDltConsumer` LGPD masking and non-throwing malformed payload handling), custom Micrometer/Prometheus counters, and Netflix DGS GraphQL execution with `DataLoader` batching plus max query depth/complexity DoS guards (`finbridge.graphql.max-depth: 8`, `finbridge.graphql.max-complexity: 100`).
-- `FinBridgeIntegrationTest` uses **Testcontainers 1.21.4** (`postgres:16-alpine`, `apache/kafka:3.8.0` pinned for KRaft listener compatibility, `redis:7-alpine`). It skips automatically when Docker is unavailable locally and is enforced non-skipped in CI (**50/50 tests expected, 0 skipped, 7/7 K8s manifests valid**).
+- `FinBridgeIntegrationTest` uses **Testcontainers 1.21.4** (`postgres:16-alpine`, `apache/kafka:3.8.0` pinned for KRaft listener compatibility, `redis:7-alpine`). It skips automatically when Docker is unavailable locally and is enforced non-skipped in CI (**57/57 tests expected, 0 skipped, 7/7 K8s manifests valid**).
 
 ### 2. Run Full Stack with Docker Compose
 
@@ -153,6 +153,7 @@ Custom Prometheus counters exposed by `BffMetrics`:
 - `finbridge_pix_dlt_total{reason="processing_error|malformed_payload"}`
 - `finbridge_bff_cache_total{result="hit|miss|error"}`
 - `finbridge_grpc_degraded_total{section="cards"}`
+- `finbridge_rate_limit_rejected_total{route="api|graphql"}`
 
 ## License
 

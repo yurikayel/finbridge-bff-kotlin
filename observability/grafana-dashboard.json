@@ -126,7 +126,7 @@
       "id": 5,
       "title": "Pix Dead-Letter Topic (DLT) Events",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
       "fieldConfig": {
         "defaults": {
@@ -144,6 +144,32 @@
         {
           "refId": "B",
           "expr": "sum(rate(finbridge_pix_dlt_total[5m]))",
+          "legendFormat": "total (alert metric)"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Rate Limit Rejections (HTTP 429)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (route) (rate(finbridge_rate_limit_rejected_total[5m]))",
+          "legendFormat": "{{route}} rejected"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(finbridge_rate_limit_rejected_total[5m]))",
           "legendFormat": "total (alert metric)"
         }
       ]

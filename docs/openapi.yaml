@@ -58,6 +58,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "502":
           description: Upstream core banking gRPC error.
           content:
@@ -96,6 +98,8 @@ paths:
           description: Missing or invalid bearer JWT.
         "403":
           description: Missing required `SCOPE_banking:read` scope.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/accounts/{id}/pix/transfers:
     get:
@@ -147,6 +151,8 @@ paths:
           description: Missing or invalid bearer JWT.
         "403":
           description: Missing required `SCOPE_banking:read` scope.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/pix/transfers:
     post:
@@ -195,6 +201,8 @@ paths:
           description: Missing or invalid bearer JWT.
         "403":
           description: Missing required `SCOPE_pix:write` scope.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
 components:
   securitySchemes:
@@ -231,6 +239,38 @@ components:
       schema:
         type: string
         maxLength: 128
+    RateLimitLimit:
+      description: Configured burst capacity per client key.
+      schema:
+        type: integer
+        format: int32
+    RateLimitRemaining:
+      description: Remaining tokens available in the current client bucket.
+      schema:
+        type: integer
+        format: int32
+    RetryAfter:
+      description: Minimum seconds to wait before retrying after HTTP 429.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+  responses:
+    TooManyRequests:
+      description: Rate limit exceeded for the client key.
+      headers:
+        X-Correlation-Id:
+          $ref: "#/components/headers/CorrelationId"
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/RateLimitLimit"
+        X-RateLimit-Remaining:
+          $ref: "#/components/headers/RateLimitRemaining"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
   schemas:
     ProblemDetail:
       type: object

@@ -56,6 +56,9 @@ management:
 finbridge:
   security:
     jwt-hs256-secret: ${JWT_HS256_SECRET:}
+  rate-limit:
+    rps: ${RATE_LIMIT_RPS:100.0}
+    burst: ${RATE_LIMIT_BURST:200}
   graphql:
     max-depth: ${GRAPHQL_MAX_DEPTH:8}
     max-complexity: ${GRAPHQL_MAX_COMPLEXITY:100}

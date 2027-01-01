@@ -23,10 +23,15 @@ class BffMetrics(
         meterRegistry.counter(GRPC_DEGRADED_METRIC, "section", section).increment()
     }
 
+    fun recordRateLimitRejected(route: String) {
+        meterRegistry.counter(RATE_LIMIT_REJECTED_METRIC, "route", route).increment()
+    }
+
     companion object {
         const val PIX_TRANSFERS_METRIC = "finbridge_pix_transfers_total"
         const val PIX_DLT_METRIC = "finbridge_pix_dlt_total"
         const val CACHE_METRIC = "finbridge_bff_cache_total"
         const val GRPC_DEGRADED_METRIC = "finbridge_grpc_degraded_total"
+        const val RATE_LIMIT_REJECTED_METRIC = "finbridge_rate_limit_rejected_total"
     }
 }

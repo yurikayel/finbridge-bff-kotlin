@@ -55,3 +55,14 @@ groups:
           summary: "HTTP p95 latency exceeded 1s"
           description: "Server request p95 latency from http_server_requests_seconds_bucket exceeded 1 second for 5 minutes."
           runbook: "docs/ONCALL_PLAYBOOK.md"
+
+      - alert: FinBridgeRateLimitRejected
+        expr: sum(rate(finbridge_rate_limit_rejected_total[5m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+          service: finbridge-bff
+        annotations:
+          summary: "BFF rate limiter is rejecting requests with HTTP 429"
+          description: "finbridge_rate_limit_rejected_total has been incrementing over the last 5 minutes."
+          runbook: "docs/ONCALL_PLAYBOOK.md#5-rate-limit-rejections-http-429"

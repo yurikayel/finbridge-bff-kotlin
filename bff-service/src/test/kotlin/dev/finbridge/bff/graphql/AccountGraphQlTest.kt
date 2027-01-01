@@ -3,6 +3,7 @@ package dev.finbridge.bff.graphql
 import com.netflix.graphql.dgs.DgsQueryExecutor
 import dev.finbridge.banking.v1.accountResponse
 import dev.finbridge.bff.client.CoreBankingGateway
+import dev.finbridge.bff.config.GraphQlSecurityConfig
 import dev.finbridge.bff.domain.AccountNotFoundException
 import dev.finbridge.bff.domain.CardSummaryView
 import dev.finbridge.bff.domain.PixTransferPage
@@ -31,6 +32,7 @@ import org.springframework.test.context.TestPropertySource
         AccountsDataLoader::class,
         CardsDataLoader::class,
         PixMutationFetcher::class,
+        GraphQlSecurityConfig::class,
         AccountGraphQlTest.TestConfig::class,
         com.netflix.graphql.dgs.springgraphql.autoconfig.DgsSpringGraphQLAutoConfiguration::class,
         org.springframework.boot.autoconfigure.graphql.GraphQlAutoConfiguration::class,
@@ -310,5 +312,70 @@ class AccountGraphQlTest {
 
         assertTrue(result.errors.isNotEmpty())
         assertTrue(result.errors.first().message.contains("limit must be between 1 and 100"))
+    }
+
+    @Test
+    @WithMockUser(authorities = ["SCOPE_banking:read"])
+    fun `rejects excessively deep GraphQL query without invoking CoreBankingGateway`(): Unit {
+        clearMocks(gateway)
+        val deepQuery = """
+            query {
+              __schema {
+                types {
+                  fields {
+                    type {
+                      ofType {
+                        ofType {
+                          ofType {
+                            ofType {
+                              name
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+
+        val result = dgsQueryExecutor.execute(deepQuery)
+
+        assertTrue(result.errors.isNotEmpty())
+        assertTrue(
+            result.errors.first().message.contains("maximum query depth", ignoreCase = true),
+            "Unexpected error message: ${result.errors.first().message}",
+        )
+        coVerify(exactly = 0) { gateway.getAccount(any()) }
+        coVerify(exactly = 0) { gateway.batchGetCards(any()) }
+    }
+
+    @Test
+    @WithMockUser(authorities = ["SCOPE_banking:read"])
+    fun `rejects excessively complex aliased GraphQL query without invoking CoreBankingGateway`(): Unit {
+        clearMocks(gateway)
+        val aliases = (1..15).joinToString("\n") { idx ->
+            """
+              a$idx: accountOverview(accountId: "acc-00$idx") {
+                accountId
+                holderName
+                balanceCents
+                currency
+                cards { cardId brand last4 }
+              }
+            """.trimIndent()
+        }
+        val complexQuery = "query {\n$aliases\n}"
+
+        val result = dgsQueryExecutor.execute(complexQuery)
+
+        assertTrue(result.errors.isNotEmpty())
+        assertTrue(
+            result.errors.first().message.contains("maximum query complexity", ignoreCase = true),
+            "Unexpected error message: ${result.errors.first().message}",
+        )
+        coVerify(exactly = 0) { gateway.getAccount(any()) }
+        coVerify(exactly = 0) { gateway.batchGetCards(any()) }
     }
 }

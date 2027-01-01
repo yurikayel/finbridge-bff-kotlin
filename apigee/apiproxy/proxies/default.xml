@@ -17,11 +17,9 @@
             </Step>
             <Step>
                 <Name>VerifyJWT</Name>
-                <Condition>(proxy.pathsuffix != "/actuator/health/liveness") and (proxy.pathsuffix != "/actuator/health/readiness")</Condition>
             </Step>
             <Step>
                 <Name>Quota</Name>
-                <Condition>(proxy.pathsuffix != "/actuator/health/liveness") and (proxy.pathsuffix != "/actuator/health/readiness")</Condition>
             </Step>
         </Request>
         <Response/>
@@ -53,7 +51,25 @@
     <HTTPProxyConnection>
         <BasePath>/v1/finbridge</BasePath>
     </HTTPProxyConnection>
-    <RouteRule name="bff-target">
+    <RouteRule name="account-overview-target">
+        <Condition>(proxy.pathsuffix MatchesPath "/api/v1/accounts/*/overview") and (request.verb = "GET")</Condition>
         <TargetEndpoint>default</TargetEndpoint>
     </RouteRule>
+    <RouteRule name="account-events-target">
+        <Condition>(proxy.pathsuffix MatchesPath "/api/v1/accounts/*/events") and (request.verb = "GET")</Condition>
+        <TargetEndpoint>default</TargetEndpoint>
+    </RouteRule>
+    <RouteRule name="account-pix-history-target">
+        <Condition>(proxy.pathsuffix MatchesPath "/api/v1/accounts/*/pix/transfers") and (request.verb = "GET")</Condition>
+        <TargetEndpoint>default</TargetEndpoint>
+    </RouteRule>
+    <RouteRule name="pix-transfer-target">
+        <Condition>(proxy.pathsuffix = "/api/v1/pix/transfers") and (request.verb = "POST")</Condition>
+        <TargetEndpoint>default</TargetEndpoint>
+    </RouteRule>
+    <RouteRule name="graphql-target">
+        <Condition>(proxy.pathsuffix = "/graphql") and (request.verb = "POST")</Condition>
+        <TargetEndpoint>default</TargetEndpoint>
+    </RouteRule>
+    <RouteRule name="deny-unmatched"/>
 </ProxyEndpoint>

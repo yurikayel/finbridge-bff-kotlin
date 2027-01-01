@@ -14,6 +14,13 @@ This repository implements a fictional banking BFF demonstration (`FinBridge`). 
 - **Edge controls (`apigee/apiproxy/`):** Enforces `VerifyJWT` (RS256/JWKS), `SpikeArrest`, per-subject `Quota`, `X-Correlation-Id` propagation, and RFC 7807 Problem JSON error responses.
 - **Kubernetes hardening (`k8s/`):** Runs as non-root UID `10001` with `readOnlyRootFilesystem: true`, dropped Linux capabilities, `RuntimeDefault` seccomp profile, `automountServiceAccountToken: false`, and explicit ingress/egress `NetworkPolicy`.
 
+## Actuator & Operational Endpoint Isolation
+
+- `/actuator/prometheus`, `/actuator/health/**`, and `/actuator/info` are permitted without JWT in `SecurityConfig` and bypassed in `RateLimitWebFilter` solely for in-cluster Kubernetes liveness/readiness probes (`k8s/deployment.yaml`) and internal Prometheus scraping.
+- **Cluster-internal only:** `/actuator/prometheus` and `/actuator/health/**` (and all other `/actuator/**` endpoints) are **cluster-internal only** (`NetworkPolicy`-protected in `k8s/networkpolicy.yaml`) and **MUST NEVER** be routed, proxied, or exempted through external Apigee (`apigee/apiproxy/`) or public Ingress proxies.
+- The CI `apigee-and-k8s` job enforces an offline assertion failing if any file under `apigee/apiproxy/` routes or references `/actuator`.
+- In `k8s/networkpolicy.yaml`, ingress on TCP `8080` is restricted to the `ingress-gateway` namespace; public Ingress rules must only forward API/GraphQL routes (never `/actuator/**`), and in-cluster scraping should remain isolated to internal cluster traffic.
+
 ## LGPD Data Minimization
 
 `LgpdMasker` masks sensitive identifiers before logging or returning transfer summaries:

@@ -67,6 +67,33 @@ jobs:
       - name: Lint Apigee X proxy bundle
         run: npx --yes apigeelint -s apigee/apiproxy -f table
 
+      - name: Assert Apigee proxy does not expose or reference /actuator
+        run: |
+          python3 - <<'EOF'
+          import re, sys
+          from pathlib import Path
+
+          apiproxy_dir = Path("apigee/apiproxy")
+          files = sorted(p for p in apiproxy_dir.rglob("*") if p.is_file())
+          assert files, f"No files found under {apiproxy_dir}"
+
+          pattern = re.compile(r"/actuator", re.IGNORECASE)
+          violations = []
+          for path in files:
+              text = path.read_text(encoding="utf-8")
+              for line_no, line in enumerate(text.splitlines(), start=1):
+                  if pattern.search(line):
+                      violations.append(f"{path}:{line_no}: {line.strip()}")
+
+          if violations:
+              print("ERROR: Apigee proxy bundle must never route or reference /actuator:", file=sys.stderr)
+              for v in violations:
+                  print(f"  {v}", file=sys.stderr)
+              sys.exit(1)
+
+          print(f"Apigee /actuator isolation OK: scanned {len(files)} files")
+          EOF
+
       - name: Validate Kubernetes manifests with kubeconform
         run: |
           curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar -xz -C /usr/local/bin kubeconform
